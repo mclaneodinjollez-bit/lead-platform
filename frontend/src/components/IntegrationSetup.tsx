@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Eye,
+  EyeOff,
   Loader2,
   Mail,
   QrCode,
@@ -112,6 +114,50 @@ function apiError(err: any, fallback: string): string {
   );
 }
 
+// Translate common Evolution failures into plain instructions for non-technical users.
+function friendlyEvolutionError(err: any): string {
+  const raw = apiError(err, 'Could not start the WhatsApp QR connection.');
+  if (/401|403|unauthorized|invalid api key|invalid_api_key/i.test(raw)) {
+    return 'The secret key was refused. Copy the exact AUTHENTICATION_API_KEY from your Evolution server settings and paste it again.';
+  }
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Network Error|Failed to fetch/i.test(raw)) {
+    return 'Could not reach that server address. Check it starts with https://, has no extra words or spaces, and that Evolution is running.';
+  }
+  return raw;
+}
+
+const EMAIL_PROVIDER_STEPS: Record<string, string[]> = {
+  gmail: [
+    'Turn on 2-Step Verification for your Google account.',
+    'Create an App Password for Mail (Google blocks normal passwords).',
+    'Paste your Gmail address and that 16-letter app password here.',
+  ],
+  outlook: [
+    'Use your Microsoft 365 / Outlook email address.',
+    'If it refuses, create an App Password in your Microsoft account security settings.',
+    'Paste the email and password here — we test the login before saving.',
+  ],
+  zoho: [
+    'Use your Zoho Mail login email.',
+    'If asked, create an app-specific password in Zoho first.',
+    'Paste the email and password here — we test the login before saving.',
+  ],
+  brevo: [
+    'Create a free Brevo account.',
+    'Open SMTP & API settings and copy your SMTP login and key.',
+    'Paste your Brevo login email and SMTP key here.',
+  ],
+  resend: [
+    'Create a Resend account and verify your sending domain.',
+    'Create an API key in Resend.',
+    'Paste your sending email address and the API key here.',
+  ],
+  smtp: [
+    'Copy the mail server, port and login from your email provider.',
+    'Paste them below — we test the login before saving anything.',
+  ],
+};
+
 function presetField(provider: Provider | undefined, key: string): any {
   return provider?.fields.find((f) => f.key === key)?.value;
 }
@@ -144,6 +190,9 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   const [testBusy, setTestBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Record<string, Notice>>({});
   const [testTo, setTestTo] = useState<Record<string, string>>({});
+  const [testDone, setTestDone] = useState<Record<string, boolean>>({});
+  const [evoCheck, setEvoCheck] = useState<{ status: 'idle' | 'checking' | 'ok' | 'error'; message: string } | null>(null);
+  const [showEmailPassword, setShowEmailPassword] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState<Record<string, boolean>>({});
   const [openChannels, setOpenChannels] = useState<Record<string, boolean>>({});
   const channelsInitRef = useRef(false);
@@ -369,6 +418,26 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   // -------------------------------------------------------------------------
   // WhatsApp: Evolution API QR connect
   // -------------------------------------------------------------------------
+  const checkEvolution = async () => {
+    if (!canEdit || busy) return;
+    setBusy('whatsapp-evolution-check');
+    setEvoCheck({ status: 'checking', message: '' });
+    try {
+      const body: Record<string, string> = {};
+      const url = evoForm.api_url.trim();
+      const key = evoForm.api_key.trim();
+      if (url) body.api_url = url;
+      if (key) body.api_key = key;
+      const res = await api.post('/integrations/whatsapp/evolution/check', body);
+      const ok = Boolean(res.data?.ok);
+      setEvoCheck({ status: ok ? 'ok' : 'error', message: String(res.data?.message || (ok ? 'Server is reachable.' : 'Check failed.')) });
+    } catch (err: any) {
+      setEvoCheck({ status: 'error', message: friendlyEvolutionError(err) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const connectEvolution = async () => {
     if (!canEdit || busy) return;
     setBusy('whatsapp-evolution');
@@ -412,7 +481,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     } catch (err: any) {
       setResult((prev) => ({
         ...prev,
-        whatsapp: { ok: false, text: apiError(err, 'Could not start the WhatsApp QR connection.') },
+        whatsapp: { ok: false, text: friendlyEvolutionError(err) },
       }));
     } finally {
       setBusy(null);
@@ -841,6 +910,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     clearResult(channelId);
     try {
       const res = await api.post(`/settings/test/${channelId}`, { to });
+      setTestDone((prev) => ({ ...prev, [channelId]: true }));
       setResult((prev) => ({
         ...prev,
         [channelId]: { ok: true, text: String(res.data?.message || 'It works.') },
@@ -922,6 +992,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   const oauthAvailable = platform.googleOAuth || platform.microsoftOAuth;
   const smsProvider = smsChannel ? providerOf(smsChannel) : null;
   const smsConfigured = Boolean(smsProvider && smsProvider.require.every((key) => Boolean(draft[key])));
+  const testDoneAny = Boolean(testDone.whatsapp || testDone.email || testDone.sms);
+  const setupDoneCount = [whatsappConnected, emailConnected, testDoneAny].filter(Boolean).length;
 
   return (
     <>
@@ -930,6 +1002,55 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           Connect WhatsApp and email in a couple of clicks. Scan a QR code or sign in with your mail account; the
           platform tests the connection and saves it securely for you.
         </p>
+
+        <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-bold text-gray-900">Set up in 3 steps</h3>
+            <span className="shrink-0 text-xs font-bold text-emerald-700">{setupDoneCount} of 3 done</span>
+          </div>
+          <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-emerald-50">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 transition-all duration-500"
+              style={{ width: `${(setupDoneCount / 3) * 100}%` }}
+            />
+          </div>
+          <ol className="mt-4 space-y-2.5">
+            {[
+              { done: whatsappConnected, label: 'Connect WhatsApp', hint: 'Scan a QR code with your phone — takes about a minute.', action: () => openChannel('whatsapp') },
+              { done: emailConnected, label: 'Connect email', hint: 'Sign in with Google/Microsoft, or paste an app password.', action: () => openChannel('email') },
+              { done: testDoneAny, label: 'Send a test message', hint: 'Confirm customers will actually receive your messages.', action: () => openChannel(testDone.whatsapp ? 'whatsapp' : 'email') },
+            ].map((step, i) => (
+              <li key={step.label} className="flex items-center gap-3">
+                <span
+                  className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-extrabold ${
+                    step.done ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                  }`}
+                >
+                  {step.done ? <CheckCircle2 size={15} /> : i + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-gray-900">{step.label}</span>
+                  <span className="block break-words text-xs text-gray-500">{step.hint}</span>
+                </span>
+                {!step.done && (
+                  <button
+                    type="button"
+                    onClick={step.action}
+                    className="shrink-0 rounded-full border border-emerald-600 bg-white px-3 py-1.5 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-50"
+                  >
+                    Open
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+          {setupDoneCount === 3 && (
+            <p className="mt-3 flex items-start gap-1.5 text-sm font-medium text-emerald-800">
+              <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+              All set — your assistant can reach customers on WhatsApp and email.
+            </p>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Connection overview">
           {[
@@ -1066,8 +1187,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                 >
                   <QrCode size={18} className={`mt-0.5 shrink-0 ${waMethod === 'evolution' ? 'text-emerald-700' : 'text-gray-500'}`} />
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-gray-900">QR code (Evolution API)</span>
-                    <span className="mt-0.5 block text-xs text-gray-500">Easiest. Scan once with WhatsApp on the business phone.</span>
+                    <span className="block text-sm font-medium text-gray-900">Scan QR with your phone</span>
+                    <span className="mt-0.5 block text-xs text-gray-500">Easiest — no Meta app needed. Scan once with WhatsApp on the business phone.</span>
                   </span>
                 </button>
                 <button
@@ -1083,8 +1204,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                 >
                   <ShieldCheck size={18} className={`mt-0.5 shrink-0 ${waMethod === 'meta_cloud' ? 'text-emerald-700' : 'text-gray-500'}`} />
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-gray-900">WhatsApp Cloud API (Meta)</span>
-                    <span className="mt-0.5 block text-xs text-gray-500">Official Meta number. Paste your Phone Number ID and token.</span>
+                    <span className="block text-sm font-medium text-gray-900">Official Meta number</span>
+                    <span className="mt-0.5 block text-xs text-gray-500">For businesses that already have a Meta app. Paste three values from Meta.</span>
                   </span>
                 </button>
               </div>
@@ -1109,7 +1230,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                 ) : (
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="min-w-0">
-                      <label htmlFor="evo-url" className={labelClass}>Evolution API URL</label>
+                      <label htmlFor="evo-url" className={labelClass}>Server address</label>
                       <input
                         id="evo-url"
                         type="url"
@@ -1117,11 +1238,11 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                         placeholder="https://evolution.yourdomain.com"
                         value={evoForm.api_url}
                         disabled={!canEdit}
-                        onChange={(e) => setEvoForm((form) => ({ ...form, api_url: e.target.value }))}
+                        onChange={(e) => { setEvoForm((form) => ({ ...form, api_url: e.target.value })); setEvoCheck(null); }}
                       />
                     </div>
                     <div className="min-w-0">
-                      <label htmlFor="evo-key" className={labelClass}>Evolution API key</label>
+                      <label htmlFor="evo-key" className={labelClass}>Secret key</label>
                       <input
                         id="evo-key"
                         type="password"
@@ -1130,7 +1251,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                         placeholder={evolutionKeySaved ? 'Saved. Leave blank to keep it.' : 'AUTHENTICATION_API_KEY'}
                         value={evoForm.api_key}
                         disabled={!canEdit}
-                        onChange={(e) => setEvoForm((form) => ({ ...form, api_key: e.target.value }))}
+                        onChange={(e) => { setEvoForm((form) => ({ ...form, api_key: e.target.value })); setEvoCheck(null); }}
                       />
                     </div>
                     <p className="text-xs text-gray-500 sm:col-span-2">
@@ -1147,10 +1268,37 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                     </p>
                   </div>
                 )}
+                {!platform.evolution && (
+                  <div className="mt-3">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <button
+                        type="button"
+                        onClick={checkEvolution}
+                        disabled={!canEdit || Boolean(busy)}
+                        className={secondaryButton}
+                      >
+                        {busy === 'whatsapp-evolution-check' ? (
+                          <Loader2 size={15} className="shrink-0 animate-spin" />
+                        ) : (
+                          <ShieldCheck size={15} className="shrink-0 text-emerald-600" />
+                        )}
+                        {busy === 'whatsapp-evolution-check' ? 'Checking...' : '1. Check server'}
+                      </button>
+                      {evoCheck && evoCheck.status !== 'checking' && (
+                        <p className={`break-words text-xs font-medium ${evoCheck.status === 'ok' ? 'text-emerald-700' : 'text-red-600'}`}>
+                          {evoCheck.message}
+                        </p>
+                      )}
+                    </div>
+                    {evoCheck?.status !== 'ok' && (
+                      <p className="mt-1.5 text-xs text-gray-400">Tip: tap Check server first — it confirms the address and key before showing the QR code.</p>
+                    )}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={connectEvolution}
-                  disabled={!canEdit || Boolean(busy)}
+                  disabled={!canEdit || Boolean(busy) || (!platform.evolution && evoCheck?.status !== 'ok')}
                   className={`${primaryButton} mt-3 w-full sm:w-auto`}
                 >
                   {busy === 'whatsapp-evolution' ? (
@@ -1162,7 +1310,9 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                     ? 'Preparing QR code...'
                     : whatsappConnected && actualWaProvider === 'evolution'
                       ? 'Reconnect with QR code'
-                      : 'Connect with QR code'}
+                      : platform.evolution
+                        ? 'Connect with QR code'
+                        : '2. Show my QR code'}
                 </button>
               </div>
             )}
@@ -1172,7 +1322,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                 <form onSubmit={connectMeta} className="space-y-3">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="min-w-0">
-                      <label htmlFor="meta-phone-id" className={labelClass}>Phone Number ID</label>
+                      <label htmlFor="meta-phone-id" className={labelClass}>Step 1 · Phone Number ID</label>
                       <input
                         id="meta-phone-id"
                         type="text"
@@ -1184,7 +1334,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                       />
                     </div>
                     <div className="min-w-0">
-                      <label htmlFor="meta-token" className={labelClass}>Access Token</label>
+                      <label htmlFor="meta-token" className={labelClass}>Step 2 · Access Token</label>
                       <input
                         id="meta-token"
                         type="password"
@@ -1197,7 +1347,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                       />
                     </div>
                     <div className="min-w-0 sm:col-span-2">
-                      <label htmlFor="meta-app-secret" className={labelClass}>App Secret</label>
+                      <label htmlFor="meta-app-secret" className={labelClass}>Step 3 · App Secret</label>
                       <input
                         id="meta-app-secret"
                         type="password"
@@ -1442,6 +1592,16 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                       )}
                     </p>
                   )}
+                  {(EMAIL_PROVIDER_STEPS[emailForm.provider] || []).length > 0 && (
+                    <ol className="mt-3 space-y-1.5 rounded-xl bg-emerald-50/80 p-3.5 text-xs leading-relaxed text-emerald-900">
+                      {(EMAIL_PROVIDER_STEPS[emailForm.provider] || []).map((step: string, i: number) => (
+                        <li key={i} className="flex gap-2">
+                          <span className="font-extrabold">{i + 1}.</span>
+                          <span className="break-words">{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </div>
                 <div className="min-w-0">
                   <label htmlFor="email-app-address" className={labelClass}>
@@ -1462,16 +1622,26 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   <label htmlFor="email-app-password" className={labelClass}>
                     {isResend ? 'Resend API key' : 'App password'}
                   </label>
-                  <input
-                    id="email-app-password"
-                    type="password"
-                    autoComplete="new-password"
-                    className={fieldClass}
-                    placeholder={isResend ? 're_...' : 'Paste the app password'}
-                    value={emailForm.password}
-                    disabled={!canEdit}
-                    onChange={(e) => setEmailForm((form) => ({ ...form, password: e.target.value }))}
-                  />
+                  <div className="relative">
+                    <input
+                      id="email-app-password"
+                      type={showEmailPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      className={`${fieldClass} pr-11`}
+                      placeholder={isResend ? 're_...' : 'Paste the app password'}
+                      value={emailForm.password}
+                      disabled={!canEdit}
+                      onChange={(e) => setEmailForm((form) => ({ ...form, password: e.target.value }))}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEmailPassword((v) => !v)}
+                      aria-label={showEmailPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+                    >
+                      {showEmailPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
                 </div>
                 {emailForm.provider === 'smtp' && (
                   <>

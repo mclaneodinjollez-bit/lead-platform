@@ -30,6 +30,22 @@ export function normalizeQrResponse(data: any): { base64: string | null; code: s
   };
 }
 
+// Classify an Evolution reachability/auth failure for plain-language guidance.
+export function classifyEvolutionCheckError(err: any): 'unauthorized' | 'unreachable' | 'unknown' {
+  const status = err?.response?.status;
+  if (status === 401 || status === 403) return 'unauthorized';
+  const code = String(err?.code || '');
+  const msg = String(err?.response?.data?.message || err?.response?.data?.error || err?.message || '');
+  if (
+    !err?.response ||
+    ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'ECONNABORTED', 'EAI_AGAIN'].includes(code) ||
+    /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Network Error|Failed to fetch/i.test(msg)
+  ) {
+    return 'unreachable';
+  }
+  return 'unknown';
+}
+
 // Evolution sometimes reports the owner as "2348012345678:12@s.whatsapp.net".
 export function ownerPhoneNumber(value: any): string {
   const raw = String(value || '').split('@')[0].split(':')[0];

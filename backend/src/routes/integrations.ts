@@ -16,6 +16,7 @@ import {
   normalizeQrResponse,
   ownerPhoneNumber,
   providerErrorMessage,
+  classifyEvolutionCheckError,
   META_GRAPH_VERSION,
 } from '../services/whatsapp-client';
 import { EmailService } from '../services/email';
@@ -485,6 +486,85 @@ router.post('/whatsapp/meta/disconnect', requireRole('admin'), async (req: AuthR
 // ---------------------------------------------------------------------------
 // WhatsApp: Evolution API one-click QR connect
 // ---------------------------------------------------------------------------
+const evolutionCheckSchema = z.object({
+  api_url: z.string().trim().max(2048).optional(),
+  api_key: z.string().trim().max(4000).optional(),
+});
+
+// Pre-flight check for layman setup: is the Evolution server reachable and
+// does the secret key work? Returns plain-language guidance, never throws
+// provider payloads at the user.
+router.post('/whatsapp/evolution/check', requireRole('admin'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(evolutionCheckSchema, req.body || {});
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  try {
+    const tenantId = (req as any).tenantId as string;
+    const existing = (await getTenantSettings(tenantId)) || {};
+    const apiUrl = String(parsed.data.api_url || existing.whatsapp_api_url || config.evolutionUrl || '')
+      .trim()
+      .replace(/\/+$/, '');
+    const apiKey = String(parsed.data.api_key || existing.whatsapp_api_key || config.evolutionApiKey || '').trim();
+
+    if (!apiUrl || !apiKey) {
+      return res.status(400).json({
+        ok: false,
+        state: 'missing',
+        error: 'Enter the server address and secret key first, then tap Check.',
+      });
+    }
+    try {
+      const parsedUrl = new URL(apiUrl);
+      if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') throw new Error('bad protocol');
+    } catch {
+      return res.status(400).json({
+        ok: false,
+        state: 'invalid',
+        error: 'That server address does not look right. It should start with https:// like https://evolution.example.com',
+      });
+    }
+
+    const service = new WhatsAppService({
+      ...existing,
+      whatsapp_provider: 'evolution',
+      whatsapp_api_url: apiUrl,
+      whatsapp_api_key: apiKey,
+      whatsapp_connection_type: 'baileys',
+    });
+
+    try {
+      await service.findInstance('__halo_health_check__');
+      return res.json({
+        ok: true,
+        state: 'ok',
+        message: 'Server is reachable and the secret key works. You can show the QR code next.',
+      });
+    } catch (err: any) {
+      const kind = classifyEvolutionCheckError(err);
+      if (kind === 'unauthorized') {
+        return res.json({
+          ok: false,
+          state: 'unauthorized',
+          message: 'The secret key was refused. Copy the exact AUTHENTICATION_API_KEY from your Evolution server settings and paste it again.',
+        });
+      }
+      if (kind === 'unreachable') {
+        return res.json({
+          ok: false,
+          state: 'unreachable',
+          message: 'Could not reach that server address. Check the address is correct, starts with https://, and that Evolution is running.',
+        });
+      }
+      return res.json({
+        ok: false,
+        state: 'unknown',
+        message: `The server answered something unexpected: ${providerErrorMessage(err).slice(0, 200)}`,
+      });
+    }
+  } catch (err: any) {
+    return res.status(500).json({ error: errorDetail(err, 'Could not check the server.') });
+  }
+});
+
 const evolutionConnectSchema = z.object({
   api_url: z.string().trim().max(2048).optional(),
   api_key: z.string().trim().max(4000).optional(),

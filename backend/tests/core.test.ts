@@ -16,6 +16,7 @@ import {
   ownerPhoneNumber,
   toMetaNumber,
   extractMessageId,
+  classifyEvolutionCheckError,
 } from '../src/services/whatsapp-client';
 import { buildOAuthUrl, decodeJwtEmail, getEmailOAuthConfig, oauthRedirectUri } from '../src/services/email-oauth';
 import {
@@ -635,4 +636,13 @@ test('document text extraction handles text files and rejects unsupported types'
     await understandMedia({ buffer: Buffer.from('not-audio'), mimeType: 'audio/ogg', fileName: 'voice.ogg', kind: 'audio' }, {}),
     null
   );
+});
+
+test('Evolution check errors are classified for plain-language guidance', () => {
+  assert.equal(classifyEvolutionCheckError({ response: { status: 401 } }), 'unauthorized');
+  assert.equal(classifyEvolutionCheckError({ response: { status: 403 } }), 'unauthorized');
+  assert.equal(classifyEvolutionCheckError({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }), 'unreachable');
+  assert.equal(classifyEvolutionCheckError({ code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND' }), 'unreachable');
+  assert.equal(classifyEvolutionCheckError(new Error('Network Error')), 'unreachable');
+  assert.equal(classifyEvolutionCheckError({ response: { status: 500 }, message: 'boom' }), 'unknown');
 });
