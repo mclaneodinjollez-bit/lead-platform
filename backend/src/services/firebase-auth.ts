@@ -10,24 +10,48 @@ export interface FirebaseClaims {
   uid: string;
 }
 
-interface CertCache {
-  expiresAt: number;
-  certs: Record<string, string>;
+interface JwkKey {
+  kid: string;
+  kty?: string;
+  n: string;
+  e: string;
 }
 
-let cache: CertCache | null = null;
+interface JwksCache {
+  expiresAt: number;
+  keys: Map<string, JwkKey>;
+}
 
-async function fetchCerts(force = false): Promise<Record<string, string>> {
-  if (!force && cache && cache.expiresAt > Date.now()) return cache.certs;
-  const res = await axios.get('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gservice.com', {
-    timeout: 15000,
-  });
-  const certs = (res.data || {}) as Record<string, string>;
+let cache: JwksCache | null = null;
+
+const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+
+async function fetchJwks(force = false): Promise<Map<string, JwkKey>> {
+  if (!force && cache && cache.expiresAt > Date.now()) return cache.keys;
+  const res = await axios.get(JWKS_URL, { timeout: 15000 });
+  const list: any[] = Array.isArray(res.data?.keys) ? res.data.keys : [];
+  const keys = new Map<string, JwkKey>();
+  for (const k of list) {
+    if (k && typeof k.kid === 'string' && typeof k.n === 'string' && typeof k.e === 'string') {
+      keys.set(k.kid, { kid: k.kid, kty: k.kty || 'RSA', n: k.n, e: k.e });
+    }
+  }
   const maxAgeHeader = String(res.headers?.['cache-control'] || '');
   const match = maxAgeHeader.match(/max-age=(\d+)/);
   const ttlMs = match ? Math.min(Number(match[1]) * 1000, 3600_000) : 3600_000;
-  cache = { certs, expiresAt: Date.now() + Math.max(ttlMs, 60_000) };
-  return certs;
+  cache = { keys, expiresAt: Date.now() + Math.max(ttlMs, 60_000) };
+  return keys;
+}
+
+async function publicKeyForKid(kid: string): Promise<crypto.KeyObject> {
+  let keys = await fetchJwks();
+  let jwk = keys.get(kid);
+  if (!jwk) {
+    keys = await fetchJwks(true);
+    jwk = keys.get(kid);
+  }
+  if (!jwk) throw new Error('Could not find the Firebase signing key for this token.');
+  return crypto.createPublicKey({ key: { kty: jwk.kty || 'RSA', n: jwk.n, e: jwk.e }, format: 'jwk' });
 }
 
 function decodeJsonPart(part: string): any {
@@ -75,15 +99,7 @@ export async function verifyFirebaseIdToken(idToken: string, projectId: string):
   const header = decodeJsonPart(encodedHeader);
   if (header.alg !== 'RS256' || !header.kid) throw new Error('Invalid Firebase token algorithm.');
 
-  let certs = await fetchCerts();
-  let pem = certs[header.kid];
-  if (!pem) {
-    certs = await fetchCerts(true);
-    pem = certs[header.kid];
-  }
-  if (!pem) throw new Error('Could not verify the Firebase token signer.');
-
-  const publicKey = crypto.createPublicKey(pem);
+  const publicKey = await publicKeyForKid(header.kid);
   const signed = Buffer.from(`${encodedHeader}.${encodedPayload}`);
   const signature = Buffer.from(encodedSignature, 'base64url');
   const valid = crypto.verify('RSA-SHA256', signed, publicKey, signature);
