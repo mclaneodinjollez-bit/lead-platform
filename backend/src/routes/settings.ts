@@ -16,7 +16,7 @@ import {
   SECRET_FIELDS,
 } from '../services/tenant-settings';
 import { normalizeFollowUpRules } from '../services/followup';
-import { getAIResponse, testAiProvider } from '../services/ai';
+import { getAIResponse, testAiProvider, getAiUsageToday } from '../services/ai';
 import { AI_PROVIDER_PRESETS, anyPlatformFreeKey } from '../config/ai-providers';
 import { normalizeBotRules, normalizeCollectFields, normalizeHandoffKeywords } from '../utils/bot-config';
 import { parseBody } from '../utils/validation';
@@ -274,6 +274,22 @@ router.get('/ai-providers', async (_req: AuthRequest, res) => {
       preferred: config.aiFreeProvider || null,
     },
   });
+});
+
+// Today's AI usage for this workspace (platform-fairness metering).
+router.get('/ai-usage', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const used = await getAiUsageToday(tenantId);
+    const limit = config.aiPlatformDailyLimit;
+    res.json({
+      ...used,
+      limit,
+      remaining: limit > 0 ? Math.max(0, limit - used.requests) : null,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Could not load AI usage.' });
+  }
 });
 
 // Platform readiness checklist for the workspace owner (public-launch setup).

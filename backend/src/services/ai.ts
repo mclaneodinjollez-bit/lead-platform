@@ -205,6 +205,7 @@ export interface EffectiveAiConfig {
   apiKey: string;
   baseUrl: string;
   model: string;
+  source: 'tenant' | 'platform' | 'platformLocal';
 }
 
 function platformEnvFromConfig(): PlatformAiEnv {
@@ -224,7 +225,11 @@ function platformEnvFromConfig(): PlatformAiEnv {
 // provider, then platform-level FREE providers from server env keys. Every
 // candidate receives the same built context/history, so switching models
 // mid-conversation never loses the thread.
-export function aiProviderChain(settings: any, platformEnv: PlatformAiEnv = platformEnvFromConfig()): EffectiveAiConfig[] {
+export function aiProviderChain(
+  settings: any,
+  platformEnv: PlatformAiEnv = platformEnvFromConfig(),
+  options: { includePlatform?: boolean } = {}
+): EffectiveAiConfig[] {
   const provider = String(settings?.ai_provider || 'openai');
   const tenantKey = String(settings?.ai_api_key || '').trim();
   const tenantBaseUrl = String(settings?.ai_api_url || '').trim();
@@ -246,7 +251,7 @@ export function aiProviderChain(settings: any, platformEnv: PlatformAiEnv = plat
   };
 
   if (provider === 'dify') {
-    if (tenantKey) push({ provider, apiKey: tenantKey, baseUrl: tenantBaseUrl, model: tenantModel });
+    if (tenantKey) push({ provider, apiKey: tenantKey, baseUrl: tenantBaseUrl, model: tenantModel, source: 'tenant' });
   } else if (tenantKey || provider === 'ollama' || provider === 'lmstudio') {
     const preset = presetById(provider);
     pushWithAlts({
@@ -254,16 +259,20 @@ export function aiProviderChain(settings: any, platformEnv: PlatformAiEnv = plat
       apiKey: tenantKey || 'ollama',
       baseUrl: tenantBaseUrl || preset?.baseUrl || '',
       model: tenantModel || defaultModelForProvider(provider, tenantBaseUrl),
+      source: 'tenant',
     });
   }
 
-  for (const free of platformFreeCandidates(platformEnv)) {
-    pushWithAlts({
-      provider: free.provider,
-      apiKey: free.apiKey,
-      baseUrl: free.baseUrl,
-      model: provider === free.provider && tenantModel ? tenantModel : free.model,
-    });
+  if (options.includePlatform !== false) {
+    for (const free of platformFreeCandidates(platformEnv)) {
+      pushWithAlts({
+        provider: free.provider,
+        apiKey: free.apiKey,
+        baseUrl: free.baseUrl,
+        model: provider === free.provider && tenantModel ? tenantModel : free.model,
+        source: 'platform',
+      });
+    }
   }
 
   // Final free fallback: a self-hosted Ollama endpoint (VPS or tunnelled
@@ -276,6 +285,7 @@ export function aiProviderChain(settings: any, platformEnv: PlatformAiEnv = plat
       apiKey: 'ollama',
       baseUrl: ollamaUrl,
       model: String(platformEnv.ollamaModel || '').trim() || 'qwen3:8b',
+      source: 'platformLocal',
     });
   }
 
@@ -287,16 +297,133 @@ export function effectiveAiConfig(settings: any, platformEnv: PlatformAiEnv = pl
   return aiProviderChain(settings, platformEnv)[0] || null;
 }
 
+// Normalise a model reply for WhatsApp: strip markdown artefacts some models
+// emit, convert tables to readable lines, cap length for consistent delivery.
+export function cleanAssistantReply(text: string): string {
+  let t = String(text || '').trim();
+  t = t.replace(/```[a-zA-Z0-9_-]*\n?/g, '').replace(/```/g, '');
+  t = t.replace(/^#{1,6}\s+/gm, '');
+  t = t.replace(/\*\*([^*]+)\*\*/g, '*$1*').replace(/__([^_]+)__/g, '_$1_');
+  t = t
+    .split('\n')
+    .filter((line) => !(/^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes('-')))
+    .map((line) => (line.includes('|') ? line.split('|').map((s) => s.trim()).filter(Boolean).join(' - ') : line))
+    .join('\n');
+  t = t.replace(/\n{3,}/g, '\n\n').trim();
+  if (t.length > 3900) {
+    const cut = t.slice(0, 3900);
+    const idx = Math.max(cut.lastIndexOf('\n'), cut.lastIndexOf('. '));
+    t = (idx > 500 ? cut.slice(0, idx + 1) : cut).trim();
+  }
+  return t;
+}
+
+const FALLBACK_VARIANTS = [
+  "Thank you for your message! I've noted your question and a team member will respond shortly.",
+  'Thanks for reaching out! A member of our team will get back to you shortly.',
+  "Got it — thank you! Someone from our team will follow up with you shortly.",
+];
+
+function fallbackReply(seed: string): string {
+  return FALLBACK_VARIANTS[(String(seed || '').length || 0) % FALLBACK_VARIANTS.length];
+}
+
+// Per-candidate circuit breaker: after 3 consecutive failures a provider/model
+// is skipped for 60s so every message does not pay its timeout first.
+interface CircuitState {
+  failures: number;
+  openUntil: number;
+}
+const circuits = new Map<string, CircuitState>();
+const CIRCUIT_FAILURE_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 60_000;
+
+export function circuitKeyFor(c: { provider: string; baseUrl: string; model: string }): string {
+  return `${c.provider}|${c.baseUrl}|${c.model}`;
+}
+
+export function isCircuitOpen(c: { provider: string; baseUrl: string; model: string }, now = Date.now()): boolean {
+  const s = circuits.get(circuitKeyFor(c));
+  return Boolean(s && s.openUntil > now);
+}
+
+export function recordAiSuccess(c: { provider: string; baseUrl: string; model: string }): void {
+  circuits.delete(circuitKeyFor(c));
+}
+
+export function recordAiFailure(c: { provider: string; baseUrl: string; model: string }, now = Date.now()): void {
+  const key = circuitKeyFor(c);
+  const s = circuits.get(key) || { failures: 0, openUntil: 0 };
+  s.failures += 1;
+  if (s.failures >= CIRCUIT_FAILURE_THRESHOLD) {
+    s.openUntil = now + CIRCUIT_COOLDOWN_MS;
+    s.failures = 0;
+  }
+  circuits.set(key, s);
+}
+
+function estimateTokens(text: string): number {
+  return Math.ceil(String(text || '').length / 4);
+}
+
+// Daily per-workspace AI usage. Used to cap platform-funded calls so one
+// workspace cannot burn the shared free quota for everyone else.
+export async function recordAiUsage(tenantId: string | null | undefined, inputTokens: number, outputTokens: number): Promise<void> {
+  if (!tenantId) return;
+  try {
+    await pool.query(
+      `INSERT INTO ai_usage_daily (tenant_id, day, requests, input_tokens, output_tokens, updated_at)
+       VALUES ($1, CURRENT_DATE, 1, $2, $3, NOW())
+       ON CONFLICT (tenant_id, day) DO UPDATE SET
+         requests = ai_usage_daily.requests + 1,
+         input_tokens = ai_usage_daily.input_tokens + EXCLUDED.input_tokens,
+         output_tokens = ai_usage_daily.output_tokens + EXCLUDED.output_tokens,
+         updated_at = NOW()`,
+      [tenantId, Math.max(0, Math.round(inputTokens || 0)), Math.max(0, Math.round(outputTokens || 0))]
+    );
+  } catch (err: any) {
+    console.error('AI usage record failed:', err?.message || err);
+  }
+}
+
+export async function getAiUsageToday(tenantId: string): Promise<{ requests: number; inputTokens: number; outputTokens: number }> {
+  try {
+    const r = await pool.query('SELECT requests, input_tokens, output_tokens FROM ai_usage_daily WHERE tenant_id = $1 AND day = CURRENT_DATE', [
+      tenantId,
+    ]);
+    const row = r.rows[0];
+    return {
+      requests: Number(row?.requests || 0),
+      inputTokens: Number(row?.input_tokens || 0),
+      outputTokens: Number(row?.output_tokens || 0),
+    };
+  } catch {
+    return { requests: 0, inputTokens: 0, outputTokens: 0 };
+  }
+}
+
 // Ask the configured AI provider. Recent conversation history and approved
 // business/requirement information are included so replies keep context.
 export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   const { settings } = opts;
-  const chain = aiProviderChain(settings);
-  if (chain.length === 0) {
-    return 'Thank you for your message! A member of our team will get back to you shortly.';
+  let chain = aiProviderChain(settings);
+
+  // Platform-funded calls are capped per workspace per day so one tenant
+  // cannot burn the shared free quota for everyone. Tenant-owned providers
+  // and the self-hosted local endpoint are never capped.
+  const platformCap = config.aiPlatformDailyLimit;
+  if (platformCap > 0 && !chain.some((c) => c.source === 'tenant')) {
+    const used = await getAiUsageToday(opts.tenantId);
+    if (used.requests >= platformCap) {
+      chain = chain.filter((c) => c.source !== 'platform');
+    }
   }
 
-  const fallback = "Thank you for your message! I've noted your question and a team member will respond shortly.";
+  if (chain.length === 0) {
+    return fallbackReply(opts.userMessage);
+  }
+
+  const fallback = fallbackReply(opts.userMessage);
 
   let context: string;
   let history: { role: 'user' | 'assistant'; content: string }[];
@@ -323,15 +450,32 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
 
   const OpenAI = (await import('openai')).default;
   let lastError: any = null;
+  const startedAt = Date.now();
+  const promptEstimate =
+    estimateTokens(systemPrompt) +
+    estimateTokens(extras) +
+    history.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+  const usable = chain.filter((c) => !isCircuitOpen(c));
+  const attempts = usable.length > 0 ? usable : chain;
 
   // Try each candidate in order with the SAME context/history, so a quota or
   // outage on one model transparently continues the same conversation on the next.
-  for (const candidate of chain) {
+  for (const candidate of attempts) {
+    if (candidate !== attempts[0] && Date.now() - startedAt > 25000) {
+      console.error('AI chain time budget exceeded; stopping before', `${candidate.provider}/${candidate.model}`);
+      break;
+    }
     try {
       if (candidate.provider === 'dify') {
         const answer = await askDify(opts, context, history);
-        if (answer && answer.trim()) return answer.trim();
+        if (answer && answer.trim()) {
+          recordAiSuccess(candidate);
+          const cleaned = cleanAssistantReply(answer);
+          void recordAiUsage(opts.tenantId, promptEstimate, estimateTokens(cleaned));
+          return cleaned;
+        }
         lastError = new Error('Dify returned an empty answer');
+        recordAiFailure(candidate);
         continue;
       }
 
@@ -352,14 +496,24 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
       });
       const content = result.choices?.[0]?.message?.content;
       if (content && content.trim()) {
-        if (candidate !== chain[0]) {
+        recordAiSuccess(candidate);
+        const cleaned = cleanAssistantReply(content);
+        const usage: any = (result as any).usage || {};
+        void recordAiUsage(
+          opts.tenantId,
+          Number(usage.prompt_tokens || promptEstimate),
+          Number(usage.completion_tokens || estimateTokens(cleaned))
+        );
+        if (candidate !== attempts[0]) {
           console.log(`AI fallback answered via ${candidate.provider}/${candidate.model}`);
         }
-        return content.trim();
+        return cleaned;
       }
       lastError = new Error('Empty response');
+      recordAiFailure(candidate);
     } catch (err: any) {
       lastError = err;
+      recordAiFailure(candidate);
       console.error(
         `AI attempt failed (${candidate.provider}/${candidate.model}):`,
         err?.response?.data?.message || err?.message || err
@@ -390,6 +544,7 @@ export async function testAiProvider(
       apiKey: inputKey,
       baseUrl: inputBaseUrl || presetById(provider)?.baseUrl || String(settings?.ai_api_url || ''),
       model: inputModel || defaultModelForProvider(provider, inputBaseUrl),
+      source: 'tenant',
     };
   } else {
     const saved = effectiveAiConfig(settings);
@@ -461,6 +616,7 @@ export async function extractLeadFields(opts: {
   settings: any;
   userMessage: string;
   fields: CollectFieldDef[];
+  tenantId?: string;
 }): Promise<Record<string, string>> {
   const { settings, userMessage, fields } = opts;
   const effective = effectiveAiConfig(settings);
@@ -496,7 +652,33 @@ export async function extractLeadFields(opts: {
         },
       ],
     });
-    const parsed = parseExtractionJson(result.choices?.[0]?.message?.content);
+    let parsed = parseExtractionJson(result.choices?.[0]?.message?.content);
+    if (!parsed) {
+      // One retry: small/free models occasionally wrap JSON in prose or markdown.
+      const retry = await client.chat.completions.create({
+        model: effective.model,
+        temperature: 0,
+        max_tokens: 150,
+        messages: [
+          {
+            role: 'system',
+            content: 'Reply with ONLY a valid JSON object. No markdown, no explanation, no code fences.',
+          },
+          {
+            role: 'user',
+            content: `Extract these fields as JSON keys: ${fields.map((f) => f.key).join(', ')}.\nMessage: ${userMessage.slice(0, 1000)}`,
+          },
+        ],
+      });
+      parsed = parseExtractionJson(retry.choices?.[0]?.message?.content);
+      if (parsed && opts.tenantId) {
+        const u: any = (retry as any).usage || {};
+        void recordAiUsage(opts.tenantId, Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0));
+      }
+    } else if (opts.tenantId) {
+      const u: any = (result as any).usage || {};
+      void recordAiUsage(opts.tenantId, Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0));
+    }
     if (!parsed) return {};
 
     const allowed = new Set(fields.map((f) => f.key));

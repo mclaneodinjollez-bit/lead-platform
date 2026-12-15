@@ -160,6 +160,7 @@ export default function Assistant() {
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
   const [providerTesting, setProviderTesting] = useState(false);
   const [providerTestResult, setProviderTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [aiUsage, setAiUsage] = useState<any>(null);
 
   const [provider, setProvider] = useState({ ai_provider: 'openai', ai_api_url: '', ai_api_key: '', ai_model: '' });
   const [providerKeyMasked, setProviderKeyMasked] = useState(false);
@@ -177,11 +178,12 @@ export default function Assistant() {
 
   const load = async () => {
     try {
-      const [agentsRes, rolesRes, settingsRes, providersRes] = await Promise.all([
+      const [agentsRes, rolesRes, settingsRes, providersRes, usageRes] = await Promise.all([
         api.get('/agents'),
         api.get('/agents/roles'),
         api.get('/settings'),
         api.get('/settings/ai-providers').catch(() => null),
+        api.get('/settings/ai-usage').catch(() => null),
       ]);
       const list: Agent[] = Array.isArray(agentsRes.data) ? agentsRes.data : [];
       setAgents(list);
@@ -195,6 +197,7 @@ export default function Assistant() {
       });
       if (providersRes?.data?.presets?.length) setProviderPresets(providersRes.data.presets);
       setPlatformFreeAvailable(Boolean(providersRes?.data?.platformFree?.available));
+      if (usageRes?.data) setAiUsage(usageRes.data);
       setProviderKeyMasked(s.ai_api_key === MASK);
       setOptoutText(Array.isArray(s.optout_keywords) ? s.optout_keywords.join(', ') : '');
       setVoiceReplies(Boolean(s.bot_voice_replies));
@@ -924,6 +927,14 @@ export default function Assistant() {
                 A free platform AI provider is active on this server. Workspaces without their own key can chat right
                 away; add your own key below any time to use your own quota.
               </span>
+            </p>
+          )}
+          {aiUsage && (
+            <p className="break-words text-xs text-gray-500">
+              Platform free AI today: <strong className="text-gray-700">{aiUsage.requests} requests</strong> ·{' '}
+              {Number(aiUsage.inputTokens || 0).toLocaleString()} in / {Number(aiUsage.outputTokens || 0).toLocaleString()} out tokens
+              {aiUsage.limit > 0 ? ` · limit ${aiUsage.limit.toLocaleString()}/day for free tier` : ' · no daily limit set'}.
+              Your own key (below) is never capped.
             </p>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

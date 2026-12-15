@@ -982,7 +982,7 @@ async function processLeadMessage(
     // ("I'm Jane, email x@y.com, interested in loans"). Valid values are saved
     // immediately; questions still get an AI answer below with the updated field.
     if (extractEnabled && shouldRunExtraction(text)) {
-      const extracted = await extractLeadFields({ settings, userMessage: text, fields: defs });
+      const extracted = await extractLeadFields({ tenantId, settings, userMessage: text, fields: defs });
       const saved: CollectFieldDef[] = [];
       for (const def of defs) {
         const value = extracted[def.key];
@@ -1048,7 +1048,7 @@ async function processLeadMessage(
   // corrects or adds information, then use the AI assistant with memory.
   if (extractEnabled && text && shouldRunExtraction(text)) {
     const defs = collectDefs(settings);
-    const extracted = await extractLeadFields({ settings, userMessage: text, fields: defs });
+    const extracted = await extractLeadFields({ tenantId, settings, userMessage: text, fields: defs });
     for (const def of defs) {
       const value = extracted[def.key];
       if (value && value !== fieldValue(lead, def)) {

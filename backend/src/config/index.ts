@@ -62,6 +62,12 @@ export const config = {
   // Self-hosted Ollama (VPS/tunnel) as the final free fallback in the chain.
   platformOllamaUrl: process.env.PLATFORM_OLLAMA_URL || '',
   platformOllamaModel: process.env.PLATFORM_OLLAMA_MODEL || 'qwen3:8b',
+  // Per-workspace daily cap for PLATFORM-funded AI calls (0 = unlimited).
+  // Tenant-owned keys/local providers are never capped by this.
+  aiPlatformDailyLimit: (() => {
+    const n = parseInt(process.env.AI_PLATFORM_DAILY_REQUESTS || '1000', 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  })(),
 };
 
 export default config;

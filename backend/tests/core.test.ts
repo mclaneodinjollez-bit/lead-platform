@@ -29,7 +29,7 @@ import {
   buildAssistantInstructions,
   DEFAULT_COLLECT_FIELDS,
 } from '../src/utils/bot-config';
-import { parseExtractionJson, effectiveAiConfig, aiProviderChain } from '../src/services/ai';
+import { parseExtractionJson, effectiveAiConfig, aiProviderChain, cleanAssistantReply, isCircuitOpen, recordAiFailure, recordAiSuccess } from '../src/services/ai';
 import { platformFreeConfig, defaultModelForProvider, presetById } from '../src/config/ai-providers';
 import { extractDocumentText, understandMedia } from '../src/services/media-understanding';
 import { validateFirebaseClaims } from '../src/services/firebase-auth';
@@ -645,4 +645,45 @@ test('Evolution check errors are classified for plain-language guidance', () => 
   assert.equal(classifyEvolutionCheckError({ code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND' }), 'unreachable');
   assert.equal(classifyEvolutionCheckError(new Error('Network Error')), 'unreachable');
   assert.equal(classifyEvolutionCheckError({ response: { status: 500 }, message: 'boom' }), 'unknown');
+});
+
+test('assistant replies are cleaned for WhatsApp and capped', () => {
+  assert.equal(cleanAssistantReply('**Hello** Jane'), '*Hello* Jane');
+  assert.equal(cleanAssistantReply('## Prices\nOur **solar kits** start low.'), 'Prices\nOur *solar kits* start low.');
+  assert.equal(cleanAssistantReply('```\ncode line\n```\nDone'), 'code line\nDone');
+  assert.equal(
+    cleanAssistantReply('| Item | Price |\n|---|---|\n| Solar kit | 100 |'),
+    'Item - Price\nSolar kit - 100'
+  );
+  assert.equal(cleanAssistantReply('a\n\n\n\n\nb'), 'a\n\nb');
+  const long = cleanAssistantReply('word '.repeat(1200));
+  assert.ok(long.length <= 3900, `expected capped reply, got ${long.length}`);
+  assert.equal(cleanAssistantReply('   '), '');
+});
+
+test('circuit breaker opens after repeated failures and resets on success', () => {
+  const candidate = { provider: 'groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'qwen/qwen3.8-27b' };
+  const now = 1_800_000_000_000;
+  recordAiSuccess(candidate);
+  assert.equal(isCircuitOpen(candidate, now), false);
+  recordAiFailure(candidate, now);
+  recordAiFailure(candidate, now);
+  assert.equal(isCircuitOpen(candidate, now), false);
+  recordAiFailure(candidate, now);
+  assert.equal(isCircuitOpen(candidate, now), true);
+  assert.equal(isCircuitOpen(candidate, now + 61_000), false);
+  recordAiFailure(candidate, now);
+  recordAiSuccess(candidate);
+  assert.equal(isCircuitOpen(candidate, now), false);
+});
+
+test('platform cap option removes hosted free candidates but keeps tenant and local', () => {
+  const chain = aiProviderChain(
+    { ai_provider: 'openai', ai_api_key: 'own-key' },
+    { groqApiKey: 'g', ollamaUrl: 'https://ollama.example.com/v1' },
+    { includePlatform: false }
+  );
+  assert.deepEqual(chain.map((c) => c.provider), ['openai', 'ollama']);
+  assert.equal(chain[0].source, 'tenant');
+  assert.equal(chain[1].source, 'platformLocal');
 });

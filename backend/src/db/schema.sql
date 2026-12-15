@@ -397,6 +397,17 @@ ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_rules JSONB DEFAULT '[]
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_collect_fields JSONB;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS custom_data JSONB DEFAULT '{}'::jsonb;
 
+-- UPGRADE: Per-workspace AI usage metering (platform free-tier protection).
+CREATE TABLE IF NOT EXISTS ai_usage_daily (
+    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
+    day DATE NOT NULL,
+    requests INTEGER DEFAULT 0,
+    input_tokens BIGINT DEFAULT 0,
+    output_tokens BIGINT DEFAULT 0,
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, day)
+);
+
 -- Tenant knowledge base: approved facts the assistant may use (FAQs, policies, pricing notes).
 CREATE TABLE IF NOT EXISTS knowledge_items (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
