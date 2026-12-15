@@ -37,7 +37,7 @@ function usageBar(label: string, used: number, limit: number | null) {
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-        <div className="h-full rounded-full bg-gradient-to-r from-rose-600 to-rose-800" style={{ width: limit === null ? '100%' : `${pct}%` }} />
+        <div className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-emerald-800" style={{ width: limit === null ? '100%' : `${pct}%` }} />
       </div>
     </div>
   );
@@ -97,7 +97,7 @@ export default function Subscription() {
   return (
     <div className="min-w-0">
       <div className="mb-5 flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-700 to-rose-900 text-white shadow-md shadow-rose-600/20">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-700 to-emerald-900 text-white shadow-md shadow-rose-600/20">
           <Crown size={22} />
         </span>
         <div className="min-w-0">
@@ -177,7 +177,7 @@ export default function Subscription() {
               }`}
             >
               {isCurrent && (
-                <span className="absolute -top-3 left-4 rounded-full bg-gradient-to-r from-rose-700 to-rose-900 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
+                <span className="absolute -top-3 left-4 rounded-full bg-gradient-to-r from-emerald-700 to-emerald-900 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
                   Current plan
                 </span>
               )}
@@ -209,7 +209,7 @@ export default function Subscription() {
                 className={`mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                   isCurrent
                     ? 'bg-rose-50 text-rose-700'
-                    : 'bg-gradient-to-r from-rose-700 to-rose-900 text-white shadow-md shadow-rose-600/20 hover:from-rose-800 hover:to-rose-950'
+                    : 'bg-gradient-to-r from-emerald-700 to-emerald-900 text-white shadow-md shadow-rose-600/20 hover:from-rose-800 hover:to-rose-950'
                 }`}
               >
                 {isCurrent ? 'Current plan' : !isPaid ? 'Free trial' : busyPlan === plan.id ? 'Opening secure checkout...' : `Upgrade to ${plan.name}`}

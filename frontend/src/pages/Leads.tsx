@@ -98,7 +98,7 @@ export default function Leads() {
       requirements_sent: 'bg-rose-100 text-rose-700', follow_up: 'bg-rose-100 text-rose-700',
       interested: 'bg-rose-100 text-rose-700', application: 'bg-rose-100 text-rose-700',
       acquired: 'bg-rose-100 text-rose-700', not_interested: 'bg-gray-100 text-gray-700',
-      unqualified: 'bg-rose-100 text-rose-700', lost: 'bg-rose-200 text-rose-800',
+      unqualified: 'bg-rose-100 text-rose-700', lost: 'bg-emerald-200 text-rose-800',
       opted_out: 'bg-gray-200 text-gray-800',
     };
     return colors[s] || 'bg-gray-100 text-gray-700';
@@ -119,7 +119,7 @@ export default function Leads() {
           {canEdit && (
             <button
               onClick={() => setShowCreate(true)}
-              className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-3 text-sm font-medium text-white transition-colors hover:bg-rose-700 sm:px-4"
+              className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-sm font-medium text-white transition-colors hover:bg-emerald-700 sm:px-4"
             >
               <Plus size={16} className="shrink-0" /> New Lead
             </button>
@@ -286,7 +286,7 @@ export default function Leads() {
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex h-10 items-center justify-center rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
                 >
                   Create
                 </button>

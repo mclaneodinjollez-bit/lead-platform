@@ -59,7 +59,7 @@ export default function Dashboard() {
     { label: 'Acquired', value: stats.acquired, icon: Users, color: 'bg-rose-500' },
     { label: 'Lost', value: stats.lost, icon: UserX, color: 'bg-rose-500' },
     { label: 'Conversion Rate', value: `${stats.conversionRate}%`, icon: TrendingUp, color: 'bg-rose-500' },
-    { label: 'WhatsApp Chats', value: stats.whatsappConversations, icon: MessageSquare, color: 'bg-rose-600' },
+    { label: 'WhatsApp Chats', value: stats.whatsappConversations, icon: MessageSquare, color: 'bg-emerald-600' },
     { label: 'Emails Today', value: stats.emailActivityToday, icon: Mail, color: 'bg-gray-500' },
   ];
 

@@ -60,7 +60,7 @@ export default function BotLogo({ size = 40, className = '' }: Props) {
       <circle cx="38" cy="33" r="3" fill="#7E3B47" />
       <path
         d="M26 40.2c1.8 2 3.8 3 6 3s4.2-1 6-3"
-        stroke="#B76E79"
+        stroke="#00A86B"
         strokeWidth="2.8"
         strokeLinecap="round"
         fill="none"

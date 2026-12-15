@@ -8,8 +8,8 @@
   --color-muted-foreground: #64748b;
   --color-border: #e2e8f0;
   --color-accent: #b76e79;
-  --color-primary: #c26d7a;
-  --color-success: #C26D7A;
+  --color-primary: #00A86B;
+  --color-success: #00A86B;
   --color-error: #BE123C;
 }
 
@@ -23,7 +23,7 @@
   --accent-soft: #d48c9e;
   --border: #e2e8f0;
   --card: #ffffff;
-  --success: #C26D7A;
+  --success: #00A86B;
   --error: #BE123C;
 }
 

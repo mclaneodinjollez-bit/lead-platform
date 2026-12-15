@@ -85,7 +85,7 @@ export default function Conversations() {
                   {c.status}
                 </span>
                 {c.unread_count > 0 && (
-                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-rose-600 px-1.5 text-xs font-medium text-white">
+                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-xs font-medium text-white">
                     {c.unread_count}
                   </span>
                 )}

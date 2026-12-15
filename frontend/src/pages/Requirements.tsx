@@ -112,7 +112,7 @@ export default function Requirements() {
               setActionError('');
               setShowCreate(true);
             }}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
           >
             <Plus size={16} className="shrink-0" /> New Requirement
           </button>
@@ -290,7 +290,7 @@ export default function Requirements() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="inline-flex h-10 items-center justify-center rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {creating ? 'Creating...' : 'Create'}
                 </button>

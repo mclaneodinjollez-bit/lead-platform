@@ -1,15 +1,20 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 
-const apiKey = String((import.meta.env as any).VITE_FIREBASE_API_KEY || '').trim();
+const apiKey = String((import.meta.env as any).VITE_FIREBASE_API_KEY || 'AIzaSyA-4VZ7yqK2Gk8kya1ltFm9wBMFEPoxyBQ').trim();
 
-// Firebase web config for project halo-halo-b40cb. The apiKey is public by
-// design (it identifies the app, access is controlled by Firebase rules);
-// set the real key in Vercel env as VITE_FIREBASE_API_KEY and redeploy.
+// Firebase web config for project halo-halo-b40cb (from Firebase Console).
+// The web apiKey is a public app identifier, not a secret; access is
+// controlled by Firebase Auth rules and the authorized-domains list.
+// VITE_FIREBASE_API_KEY in the environment overrides the embedded default.
 const firebaseConfig = {
   apiKey,
   authDomain: 'halo-halo-b40cb.firebaseapp.com',
   projectId: 'halo-halo-b40cb',
+  storageBucket: 'halo-halo-b40cb.firebasestorage.app',
+  messagingSenderId: '93930474182',
+  appId: '1:93930474182:web:f5511e9657b0625ac565c7',
+  measurementId: 'G-C6RB0E13SN',
 };
 
 export const firebaseConfigured = Boolean(apiKey);

@@ -34,7 +34,7 @@ const chips = [
     label: 'Email',
     classes: 'right-[12%] bottom-[12%]',
     delay: '2.4s',
-    circle: 'bg-rose-700 text-white',
+    circle: 'bg-emerald-700 text-white',
     render: <span className="text-sm font-extrabold">@</span>,
   },
 ];
@@ -51,8 +51,8 @@ export default function AuthShell({ children }: Props) {
           'radial-gradient(720px 460px at 12% -10%, rgba(215,138,156,0.30), transparent 60%), radial-gradient(640px 420px at 92% 105%, rgba(199,123,140,0.22), transparent 60%), linear-gradient(160deg, #FDF3F5 0%, #FBEDF0 45%, #FFFFFF 100%)',
       }}
     >
-      <div className="absolute -left-28 top-1/3 h-72 w-72 rounded-full bg-rose-200/40 blur-3xl" aria-hidden="true" />
-      <div className="absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-rose-200/30 blur-3xl" aria-hidden="true" />
+      <div className="absolute -left-28 top-1/3 h-72 w-72 rounded-full bg-emerald-200/40 blur-3xl" aria-hidden="true" />
+      <div className="absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-emerald-200/30 blur-3xl" aria-hidden="true" />
 
       {chips.map((chip) => (
         <div

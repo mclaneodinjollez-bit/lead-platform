@@ -13,7 +13,7 @@ export default function NotFound() {
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         <Link
           to="/"
-          className="inline-flex h-11 items-center rounded-full bg-gradient-to-r from-rose-600 to-rose-800 px-6 text-sm font-bold text-white shadow-md shadow-rose-500/25 hover:from-rose-700 hover:to-rose-900"
+          className="inline-flex h-11 items-center rounded-full bg-gradient-to-r from-emerald-600 to-emerald-800 px-6 text-sm font-bold text-white shadow-md shadow-rose-500/25 hover:from-rose-700 hover:to-rose-900"
         >
           Go home
         </Link>

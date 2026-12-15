@@ -93,7 +93,7 @@ const MASK = '***encrypted***';
 const fieldClass = 'h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500';
 const textareaClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
-const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50';
+const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-rose-600 bg-white px-4 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50';
 const neutralButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 const dangerButton = 'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50';
@@ -925,7 +925,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             {
               href: '#integration-email',
               icon: Mail,
-              iconClasses: 'bg-rose-600 text-white',
+              iconClasses: 'bg-emerald-600 text-white',
               label: 'Email',
               connected: emailConnected,
               detail: emailConnected ? emailAccount || 'Connected' : 'Sign in or use an app password',
@@ -934,7 +934,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             {
               href: '#integration-sms',
               icon: Smartphone,
-              iconClasses: 'bg-rose-400 text-rose-900',
+              iconClasses: 'bg-emerald-400 text-rose-900',
               label: 'SMS',
               connected: smsConfigured,
               detail: smsConfigured ? 'Configured' : 'Optional — follow-ups by SMS',

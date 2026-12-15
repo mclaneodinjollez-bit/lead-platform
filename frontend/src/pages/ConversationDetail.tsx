@@ -260,7 +260,7 @@ export default function ConversationDetail() {
                 type="button"
                 onClick={takeOver}
                 disabled={updating}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <UserCheck size={14} className="shrink-0" /> Take Over
               </button>
@@ -339,7 +339,7 @@ export default function ConversationDetail() {
               <div key={m.id} className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-sm sm:max-w-[70%] sm:px-4 ${
                   outbound
-                    ? 'rounded-br-md bg-rose-600 text-white'
+                    ? 'rounded-br-md bg-emerald-600 text-white'
                     : 'rounded-bl-md bg-gray-100 text-gray-900'
                 }`}>
                   {m.message_type === 'image' && m.media_url && (
@@ -357,7 +357,7 @@ export default function ConversationDetail() {
                       target="_blank"
                       rel="noreferrer"
                       className={`mb-1.5 flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium underline ${
-                        outbound ? 'bg-rose-700/40 text-white' : 'bg-white text-rose-700'
+                        outbound ? 'bg-emerald-700/40 text-white' : 'bg-white text-rose-700'
                       }`}
                     >
                       <FileText size={14} className="shrink-0" />
@@ -397,7 +397,7 @@ export default function ConversationDetail() {
                 type="submit"
                 disabled={sending || !text.trim() || Boolean(conv?.opted_out)}
                 aria-label="Send message"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send size={16} />
               </button>

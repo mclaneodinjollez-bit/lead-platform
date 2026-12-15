@@ -8,7 +8,7 @@ import { Save, CheckCircle2, XCircle } from 'lucide-react';
 const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 const cardClass = 'w-full max-w-2xl space-y-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
-const saveButtonClass = 'inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50';
+const saveButtonClass = 'inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50';
 
 const DEFAULT_FOLLOWUP_RULES = {
   first_hours: 24,
@@ -120,7 +120,7 @@ export default function Settings() {
 
   const readinessRows = readiness
     ? [
-        { label: 'Google sign-in', enabled: readiness.googleAuth, hint: 'Fastest: set VITE_FIREBASE_API_KEY (Firebase web key, project halo-halo-b40cb) in Vercel env and add this domain under Firebase Console → Authentication → Authorized domains. Or set GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET with redirect URIs /api/auth/google/callback and /api/integrations/email/oauth/google/callback.' },
+        { label: 'Google sign-in', enabled: readiness.googleAuth || Boolean(readiness.firebaseProject), hint: 'Firebase is wired in (project halo-halo-b40cb; web key embedded, override with VITE_FIREBASE_API_KEY). Make sure lead-platform-one.vercel.app is listed under Firebase Console → Authentication → Settings → Authorized domains. OAuth alternative: GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET with redirect URIs /api/auth/google/callback and /api/integrations/email/oauth/google/callback.' },
         { label: 'Stripe payments', enabled: readiness.stripePayments, hint: 'Set STRIPE_SECRET_KEY in Vercel env. Subscription checkout activates immediately.' },
         { label: 'Stripe webhook', enabled: readiness.stripeWebhook, hint: 'Add endpoint /api/subscription/webhook in Stripe with STRIPE_WEBHOOK_SECRET so paid plans activate automatically.' },
         { label: 'Platform email (password reset & verification)', enabled: readiness.platformSmtp, hint: 'Set SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM_EMAIL in Vercel env — or connect a mailbox per workspace in Integrations.' },

@@ -372,7 +372,7 @@ export default function LeadDetail() {
             </div>
             {canEdit && (
               <div className="mt-4 flex justify-end">
-                <button type="submit" disabled={saving} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" disabled={saving} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
                   <Save size={16} className="shrink-0" /> {saving ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
@@ -389,7 +389,7 @@ export default function LeadDetail() {
                   onClick={openSendModal}
                   disabled={lead.opted_out}
                   title={lead.opted_out ? 'This lead opted out. Clear the opt-out before sending.' : undefined}
-                  className="inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-3 text-xs font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send size={14} className="shrink-0" /> Send Requirements
                 </button>
@@ -602,7 +602,7 @@ export default function LeadDetail() {
                     type="button"
                     onClick={sendRequirements}
                     disabled={sending || selectedIds.length === 0}
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send size={15} className="shrink-0" /> {sending ? 'Sending...' : `Send ${selectedIds.length || ''}`}
                   </button>

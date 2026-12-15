@@ -78,7 +78,7 @@ export default function Landing() {
             </Link>
             <Link
               to="/register"
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-600 to-rose-800 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-rose-500/25 transition-all hover:from-rose-700 hover:to-rose-900"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-emerald-800 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-rose-500/25 transition-all hover:from-rose-700 hover:to-rose-900"
             >
               Start free <ArrowRight size={15} />
             </Link>
@@ -100,7 +100,7 @@ export default function Landing() {
               <Sparkles size={13} /> AI assistant for WhatsApp · Email · SMS
             </p>
             <h1 className="halo-display mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-gray-950 sm:text-5xl">
-              Every hello, handled <span className="bg-gradient-to-r from-rose-600 to-rose-800 bg-clip-text text-transparent">beautifully.</span>
+              Every hello, handled <span className="bg-gradient-to-r from-emerald-600 to-emerald-800 bg-clip-text text-transparent">beautifully.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-gray-600 sm:text-lg">
               Halo Halo greets your leads the moment they message, answers from your own knowledge, collects
@@ -109,7 +109,7 @@ export default function Landing() {
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <Link
                 to="/register"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-rose-600 to-rose-800 px-6 text-sm font-bold text-white shadow-lg shadow-rose-500/30 transition-all hover:from-rose-700 hover:to-rose-900"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 to-emerald-800 px-6 text-sm font-bold text-white shadow-lg shadow-rose-500/30 transition-all hover:from-rose-700 hover:to-rose-900"
               >
                 Start your free trial <ArrowRight size={16} />
               </Link>
@@ -150,9 +150,9 @@ export default function Landing() {
               </div>
               <div className="space-y-2.5 text-sm">
                 <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-gray-100 px-3.5 py-2.5 text-gray-800">Hi! I need a solar kit for my home in Kampala. Do you install?</div>
-                <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-rose-600 to-rose-800 px-3.5 py-2.5 text-white">Hello Jane! Yes, we install countrywide. May I have your email so I can send the catalogue & price list?</div>
+                <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-emerald-600 to-emerald-800 px-3.5 py-2.5 text-white">Hello Jane! Yes, we install countrywide. May I have your email so I can send the catalogue & price list?</div>
                 <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-gray-100 px-3.5 py-2.5 text-gray-800">Thanks — jane@example.com</div>
-                <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-rose-600 to-rose-800 px-3.5 py-2.5 text-white">Perfect. Sending your solar requirements now — and I will follow up tomorrow if you need anything else.</div>
+                <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-emerald-600 to-emerald-800 px-3.5 py-2.5 text-white">Perfect. Sending your solar requirements now — and I will follow up tomorrow if you need anything else.</div>
               </div>
               <p className="mt-4 flex items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
                 <Check size={14} className="shrink-0" /> Lead qualified · Requirements sent · Follow-up scheduled
@@ -172,7 +172,7 @@ export default function Landing() {
           <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map((f) => (
               <div key={f.title} className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md sm:p-6">
-                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-rose-600 to-rose-800 text-white shadow-md shadow-rose-500/25">
+                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white shadow-md shadow-rose-500/25">
                   <f.icon size={20} />
                 </span>
                 <h3 className="mt-4 text-base font-bold text-gray-900">{f.title}</h3>
@@ -194,7 +194,7 @@ export default function Landing() {
               { step: '3', title: 'Watch leads flow in', text: 'Halo Halo qualifies, sends requirements and follows up automatically, while your team jumps in whenever a human touch wins the deal.' },
             ].map((s) => (
               <div key={s.step} className="rounded-3xl bg-white p-6 shadow-sm">
-                <span className="halo-display grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-rose-600 to-rose-800 text-lg font-extrabold text-white shadow-md shadow-rose-500/25">{s.step}</span>
+                <span className="halo-display grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-emerald-600 to-emerald-800 text-lg font-extrabold text-white shadow-md shadow-rose-500/25">{s.step}</span>
                 <h3 className="mt-4 text-base font-bold text-gray-900">{s.title}</h3>
                 <p className="mt-1.5 break-words text-sm leading-relaxed text-gray-500">{s.text}</p>
               </div>
@@ -226,7 +226,7 @@ export default function Landing() {
                   className={`mt-6 inline-flex h-11 items-center justify-center rounded-full text-sm font-bold transition-all ${
                     plan.name === 'Free Trial'
                       ? 'border border-rose-200 text-rose-700 hover:bg-rose-50'
-                      : 'bg-gradient-to-r from-rose-600 to-rose-800 text-white shadow-md shadow-rose-500/25 hover:from-rose-700 hover:to-rose-900'
+                      : 'bg-gradient-to-r from-emerald-600 to-emerald-800 text-white shadow-md shadow-rose-500/25 hover:from-rose-700 hover:to-rose-900'
                   }`}
                 >
                   {plan.name === 'Free Trial' ? 'Start free trial' : `Choose ${plan.name}`}

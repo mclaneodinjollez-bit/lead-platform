@@ -54,7 +54,7 @@ export default function ResetPassword() {
           </div>
           <Link
             to="/login"
-            className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-rose-700 to-rose-900 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 hover:from-rose-800 hover:to-rose-950"
+            className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 hover:from-rose-800 hover:to-rose-950"
           >
             Go to Sign In
           </Link>
@@ -94,7 +94,7 @@ export default function ResetPassword() {
           <button
             type="submit"
             disabled={loading || !token}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-700 to-rose-900 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <KeyRound size={15} className="shrink-0" />
             {loading ? 'Updating...' : 'Update Password'}

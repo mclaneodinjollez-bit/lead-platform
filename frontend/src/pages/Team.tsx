@@ -256,7 +256,7 @@ export default function Team() {
           <button
             type="button"
             onClick={openInvite}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
           >
             <UserPlus size={16} className="shrink-0" /> Add Team Member
           </button>
@@ -322,7 +322,7 @@ export default function Team() {
             <button
               type="submit"
               disabled={generatingLink || !inviteLinkEmail.trim()}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Link2 size={15} className="shrink-0" /> {generatingLink ? 'Creating...' : 'Create invite link'}
             </button>
@@ -597,7 +597,7 @@ export default function Team() {
                 <button
                   type="submit"
                   disabled={inviting}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {inviting ? 'Adding...' : 'Add Team Member'}
                 </button>
@@ -663,7 +663,7 @@ export default function Team() {
                 <button
                   type="submit"
                   disabled={savingPassword}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {savingPassword ? 'Saving...' : 'Update Password'}
                 </button>

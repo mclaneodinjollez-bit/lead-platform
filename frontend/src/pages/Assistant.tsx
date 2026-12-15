@@ -44,7 +44,7 @@ const DEFAULT_COLLECT_FIELDS = [
 const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 const cardClass = 'w-full max-w-3xl space-y-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
-const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-rose-700 to-rose-900 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50';
+const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-emerald-700 to-emerald-900 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 const emptyEditor = {
@@ -488,7 +488,7 @@ export default function Assistant() {
                     type="button"
                     onClick={() => createFromPreset(preset)}
                     disabled={Boolean(busy)}
-                    className="mt-3 inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                    className="mt-3 inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     <Sparkles size={13} className="shrink-0" />
                     {busy === `preset-${preset.id}` ? 'Creating...' : `Create ${preset.label}`}
@@ -841,7 +841,7 @@ export default function Assistant() {
             <div className="max-h-80 space-y-2 overflow-y-auto rounded-lg bg-gray-50 p-3">
               {testMessages.map((msg, i) => (
                 <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${msg.role === 'user' ? 'rounded-br-sm bg-rose-600 text-white' : 'rounded-bl-sm border border-gray-200 bg-white text-gray-800'}`}>
+                  <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${msg.role === 'user' ? 'rounded-br-sm bg-emerald-600 text-white' : 'rounded-bl-sm border border-gray-200 bg-white text-gray-800'}`}>
                     {msg.text}
                   </div>
                 </div>

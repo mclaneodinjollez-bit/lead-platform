@@ -286,7 +286,7 @@ export default function FollowUps() {
                 <button
                   type="submit"
                   disabled={Boolean(busyId)}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busyId ? 'Saving...' : 'Save New Time'}
                 </button>

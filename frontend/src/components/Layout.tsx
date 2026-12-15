@@ -111,7 +111,7 @@ export default function Layout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-gradient-to-r from-rose-50 to-rose-50 font-semibold text-rose-700 ring-1 ring-inset ring-rose-100'
+                    ? 'bg-gradient-to-r from-emerald-50 to-emerald-50 font-semibold text-rose-700 ring-1 ring-inset ring-rose-100'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`
               }
