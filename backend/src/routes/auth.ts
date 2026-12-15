@@ -104,8 +104,8 @@ router.post('/register', async (req, res) => {
 
     const passwordHash = hashPassword(password);
     const userRes = await client.query(
-      `INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, role)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, role, email_verified_at)
+       VALUES ($1, $2, $3, $4, $5, $6, NULL)
        RETURNING id, email, first_name, last_name, role, tenant_id`,
       [tenantId, email, passwordHash, firstName, lastName, role]
     );
@@ -123,6 +123,9 @@ router.post('/register', async (req, res) => {
       entityId: user.id,
       details: { email, role: user.role, isFirst: isFirstUser },
     });
+
+    // Best-effort verification email (non-blocking when mail is not configured).
+    await issueEmailVerification(user).catch((err) => console.error('Verification email failed:', err?.message || err));
 
     res.status(201).json({
       token,
@@ -160,7 +163,7 @@ router.post('/login', async (req, res) => {
     const email = parsed.data.email.toLowerCase();
 
     const result = await pool.query(
-      `SELECT id, tenant_id, email, password_hash, first_name, last_name, role, is_active FROM users WHERE LOWER(email) = $1`,
+      `SELECT id, tenant_id, email, password_hash, first_name, last_name, role, is_active, email_verified_at FROM users WHERE LOWER(email) = $1`,
       [email]
     );
 
@@ -198,6 +201,7 @@ router.post('/login', async (req, res) => {
         lastName: user.last_name,
         role: user.role,
         tenantId: user.tenant_id,
+        emailVerifiedAt: user.email_verified_at || null,
       },
     });
   } catch (err: any) {
@@ -319,6 +323,93 @@ router.post('/reset-password', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Email verification (soft: users can sign in, with an in-app reminder banner
+// until verified; Google and invitation-accepted accounts are auto-verified)
+// ---------------------------------------------------------------------------
+async function issueEmailVerification(user: { id: string; email: string; first_name?: string; tenant_id?: string | null }) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  await pool.query('DELETE FROM email_verifications WHERE user_id = $1', [user.id]);
+  await pool.query(
+    "INSERT INTO email_verifications (user_id, token_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '24 hours')",
+    [user.id, sha256Hex(rawToken)]
+  );
+  const frontend = String(config.frontendUrl || '').split(',')[0].trim().replace(/\/$/, '');
+  const link = `${frontend}/api/auth/verify-email?token=${rawToken}`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto;">
+      <h2 style="color: #be6a7a;">Verify your Halo Halo email</h2>
+      <p>Hi ${escapeHtml(user.first_name || 'there')},</p>
+      <p>Welcome to Halo Halo. Please confirm this email address to secure your account:</p>
+      <p><a href="${escapeHtml(link)}" style="display:inline-block;background:#be6a7a;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;">Verify my email</a></p>
+      <p>This link is valid for 24 hours. If you did not create a Halo Halo account, ignore this email.</p>
+    </div>`;
+
+  let service: any = null;
+  try {
+    service = user.tenant_id ? await getEmailService(user.tenant_id) : null;
+  } catch {
+    service = null;
+  }
+  if (!service) service = getPlatformEmailService();
+  if (service) {
+    await service.sendEmail(user.email, 'Verify your Halo Halo email', html).catch((err: any) => {
+      console.error('Verification email failed:', err?.message || err);
+    });
+  } else {
+    console.log(`[dev] Email verification link for ${user.email}: ${link}`);
+  }
+}
+
+router.post('/resend-verification', authenticate, async (req: AuthRequest, res) => {
+  try {
+    const result = await pool.query('SELECT id, email, first_name, tenant_id, email_verified_at FROM users WHERE id = $1', [
+      req.user!.id,
+    ]);
+    const user = result.rows[0];
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.email_verified_at) return res.json({ verified: true, message: 'Your email is already verified.' });
+    await issueEmailVerification(user);
+    res.json({ verified: false, message: 'Verification email sent. Check your inbox (and spam folder).' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Could not send the verification email.' });
+  }
+});
+
+router.get('/verify-email', async (req, res) => {
+  const frontend = String(config.frontendUrl || '').split(',')[0].trim().replace(/\/$/, '') || '/';
+  const page = (ok: boolean, message: string) =>
+    res
+      .status(ok ? 200 : 400)
+      .type('html')
+      .send(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Halo Halo</title>
+        <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fdf3f5;color:#431407;font-family:system-ui,sans-serif}main{background:#fff;border:1px solid #f5d7dc;border-radius:16px;padding:28px;width:min(420px,calc(100vw - 32px));text-align:center}h1{font-size:20px}p{color:#57534e;line-height:1.5}a{color:#be123c;font-weight:600}</style></head>
+        <body><main><h1>${ok ? 'Email verified' : 'Link problem'}</h1><p>${escapeHtml(message)}</p><a href="${escapeHtml(frontend)}/login">Go to sign in</a></main>
+        ${ok ? `<script>setTimeout(function(){window.location.href=${JSON.stringify(`${frontend}/login?verified=1`)}},900)</script>` : ''}
+        </body></html>`
+      );
+
+  try {
+    const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    if (!token) return page(false, 'Missing verification token.');
+    const found = await pool.query(
+      'SELECT user_id FROM email_verifications WHERE token_hash = $1 AND expires_at > NOW()',
+      [sha256Hex(token)]
+    );
+    if (found.rows.length === 0) {
+      return page(false, 'This verification link is invalid or has expired. Sign in and request a new one.');
+    }
+    const userId = found.rows[0].user_id;
+    await pool.query('UPDATE users SET email_verified_at = NOW() WHERE id = $1', [userId]);
+    await pool.query('DELETE FROM email_verifications WHERE user_id = $1', [userId]);
+    return page(true, 'Your email is verified. You can now sign in to Halo Halo.');
+  } catch (err: any) {
+    console.error('Verify email error:', err?.message || err);
+    return page(false, 'Something went wrong verifying your email. Please try again.');
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Team invitations: preview + accept (invitee sets their own password)
 // ---------------------------------------------------------------------------
 router.get('/invite-info', async (req, res) => {
@@ -371,8 +462,8 @@ router.post('/accept-invite', async (req, res) => {
     }
 
     const userRes = await client.query(
-      `INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, role, auth_provider)
-       VALUES ($1, $2, $3, $4, $5, $6, 'invite')
+      `INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, role, auth_provider, email_verified_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'invite', NOW())
        RETURNING id, tenant_id, email, first_name, last_name, role`,
       [inv.tenant_id, inv.email, hashPassword(parsed.data.password), parsed.data.firstName, parsed.data.lastName, inv.role]
     );
@@ -564,8 +655,8 @@ router.get('/google/callback', async (req, res) => {
         const tenantId = tenantRes.rows[0].id;
         await client.query('INSERT INTO tenant_settings (tenant_id) VALUES ($1)', [tenantId]);
         const created = await client.query(
-          `INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, role, auth_provider)
-           VALUES ($1, $2, $3, $4, $5, $6, 'google')
+          `INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, role, auth_provider, email_verified_at)
+           VALUES ($1, $2, $3, $4, $5, $6, 'google', NOW())
            RETURNING id, tenant_id, email, first_name, last_name, role, is_active`,
           [tenantId, email, hashPassword(crypto.randomBytes(32).toString('hex')), firstName, lastName, isFirstUser ? 'super_admin' : 'admin']
         );
@@ -598,7 +689,7 @@ router.get('/google/callback', async (req, res) => {
 router.get('/me', authenticate, async (req: AuthRequest, res) => {
   try {
     const result = await pool.query(
-      `SELECT u.id, u.tenant_id, u.email, u.first_name, u.last_name, u.role, u.phone, u.is_active, u.last_login_at,
+      `SELECT u.id, u.tenant_id, u.email, u.first_name, u.last_name, u.role, u.phone, u.is_active, u.last_login_at, u.email_verified_at,
               t.name as tenant_name, t.slug as tenant_slug, t.logo_url, t.primary_color
        FROM users u LEFT JOIN tenants t ON u.tenant_id = t.id WHERE u.id = $1`,
       [req.user!.id]

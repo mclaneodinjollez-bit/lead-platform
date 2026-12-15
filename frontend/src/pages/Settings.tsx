@@ -37,6 +37,7 @@ export default function Settings() {
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState('');
   const [optoutText, setOptoutText] = useState('');
+  const [readiness, setReadiness] = useState<any>(null);
   const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
@@ -44,6 +45,7 @@ export default function Settings() {
       setTenant(res.data.tenant);
       setSettings(res.data.settings || {});
       setOptoutText(Array.isArray(res.data.settings?.optout_keywords) ? res.data.settings.optout_keywords.join(', ') : '');
+      api.get('/settings/readiness').then((r) => setReadiness(r.data)).catch(() => {});
       setLoading(false);
     }).catch((err: any) => {
       setLoadError(err.response?.data?.error || 'Could not load settings.');
@@ -115,6 +117,17 @@ export default function Settings() {
     { id: 'business', label: 'Business' },
     { id: 'followup', label: 'Follow-ups' },
   ];
+
+  const readinessRows = readiness
+    ? [
+        { label: 'Google sign-in', enabled: readiness.googleAuth, hint: 'Set GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET in Vercel env, and add redirect URIs /api/auth/google/callback and /api/integrations/email/oauth/google/callback in Google Cloud.' },
+        { label: 'Stripe payments', enabled: readiness.stripePayments, hint: 'Set STRIPE_SECRET_KEY in Vercel env. Subscription checkout activates immediately.' },
+        { label: 'Stripe webhook', enabled: readiness.stripeWebhook, hint: 'Add endpoint /api/subscription/webhook in Stripe with STRIPE_WEBHOOK_SECRET so paid plans activate automatically.' },
+        { label: 'Platform email (password reset & verification)', enabled: readiness.platformSmtp, hint: 'Set SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM_EMAIL in Vercel env — or connect a mailbox per workspace in Integrations.' },
+        { label: 'Public BASE_URL', enabled: readiness.publicBaseUrl, hint: 'Set BASE_URL to your public https domain so WhatsApp/email webhooks and file links work.' },
+        { label: 'Managed Evolution server (one-click QR)', enabled: readiness.managedEvolution, hint: 'Set EVOLUTION_API_URL + EVOLUTION_API_KEY to offer one-click QR setup to every workspace.' },
+      ]
+    : [];
 
   const rules = settings?.followup_rules || {};
   const updateRules = (patch: Record<string, any>) => {
@@ -246,10 +259,31 @@ export default function Settings() {
               follow-ups. The lead can reply START to opt back in. (Assistant personality and behaviour now live in
               the AI Assistant studio.)
             </p>
-            <Link to="/assistant" className="mt-2 inline-block text-xs font-semibold text-indigo-600 hover:underline">
+            <Link to="/assistant" className="mt-2 inline-block text-xs font-semibold text-rose-600 hover:underline">
               Open AI Assistant studio →
             </Link>
           </div>
+          {readiness && (
+            <div className="rounded-xl border border-gray-200 p-3 sm:p-4">
+              <h3 className="text-sm font-semibold text-gray-900">Platform readiness</h3>
+              <p className="mt-0.5 text-xs text-gray-500">
+                Server-level switches for a public launch. Items marked "Not set" need environment variables in Vercel — everything else in Halo Halo already works.
+              </p>
+              <ul className="mt-3 space-y-3">
+                {readinessRows.map((row: any) => (
+                  <li key={row.label} className="flex items-start gap-3">
+                    <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${row.enabled ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>
+                      {row.enabled ? 'Enabled' : 'Not set'}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-gray-800">{row.label}</span>
+                      <span className="mt-0.5 block break-words text-xs leading-relaxed text-gray-500">{row.hint}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {canEdit && (
             <button type="submit" disabled={saving} className={saveButtonClass}>
               <Save size={16} className="shrink-0" /> {saving ? 'Saving...' : 'Save'}

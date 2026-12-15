@@ -19,6 +19,10 @@ import Team from './pages/Team';
 import Assistant from './pages/Assistant';
 import Knowledge from './pages/Knowledge';
 import Subscription from './pages/Subscription';
+import Landing from './pages/Landing';
+import Privacy from './pages/Privacy';
+import Terms from './pages/Terms';
+import NotFound from './pages/NotFound';
 import AuditLogs from './pages/AuditLogs';
 import Layout from './components/Layout';
 
@@ -31,7 +35,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    // Logged-out visitors landing on "/" see the public home page.
+    if (window.location.pathname === '/') return <Landing />;
+    return <Navigate to="/login" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -44,6 +52,8 @@ function AppRoutes() {
       <Route path="/forgot-password" element={user ? <Navigate to="/" replace /> : <ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/accept-invite" element={user ? <Navigate to="/" replace /> : <AcceptInvite />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/terms" element={<Terms />} />
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route index element={<Dashboard />} />
         <Route path="leads" element={<Leads />} />
@@ -60,6 +70,7 @@ function AppRoutes() {
         <Route path="settings" element={<Settings />} />
         <Route path="audit" element={<AuditLogs />} />
       </Route>
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }

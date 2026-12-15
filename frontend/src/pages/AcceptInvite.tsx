@@ -87,7 +87,7 @@ export default function AcceptInvite() {
 
   const update = (key: string, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
 
-  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-gray-50';
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50';
   const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
   return (
@@ -122,7 +122,7 @@ export default function AcceptInvite() {
               type="button"
               onClick={() => checkInvite(tokenInput)}
               disabled={checking || !tokenInput.trim()}
-              className="inline-flex h-[42px] shrink-0 items-center rounded-xl border border-emerald-600 bg-white px-3.5 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-[42px] shrink-0 items-center rounded-xl border border-rose-600 bg-white px-3.5 text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {checking ? 'Checking...' : 'Check'}
             </button>
@@ -130,16 +130,16 @@ export default function AcceptInvite() {
         </div>
 
         {info && (
-          <div role="status" className="flex items-start gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-emerald-700 shadow-sm">
+          <div role="status" className="flex items-start gap-3 rounded-2xl border border-rose-100 bg-rose-50/80 p-4">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-rose-700 shadow-sm">
               <Building2 size={18} />
             </span>
             <div className="min-w-0">
-              <p className="flex items-start gap-1.5 break-words text-sm font-semibold text-emerald-950">
-                <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-600" />
+              <p className="flex items-start gap-1.5 break-words text-sm font-semibold text-rose-950">
+                <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-rose-600" />
                 You are invited to {info.tenantName}
               </p>
-              <p className="mt-1 break-words text-xs text-emerald-900/65">
+              <p className="mt-1 break-words text-xs text-rose-900/65">
                 {info.email} · {roleLabel(info.role)} · Link valid until {new Date(info.expiresAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
               </p>
             </div>
@@ -182,7 +182,7 @@ export default function AcceptInvite() {
             <button
               type="submit"
               disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition-all hover:from-emerald-700 hover:to-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? 'Joining...' : 'Join workspace'}
             </button>
@@ -191,7 +191,7 @@ export default function AcceptInvite() {
       </div>
 
       <p className="mt-6 text-center text-sm text-gray-500">
-        <Link to="/login" className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:underline">
+        <Link to="/login" className="inline-flex items-center gap-1.5 font-semibold text-rose-700 hover:underline">
           <ArrowLeft size={14} /> Back to Sign In
         </Link>
       </p>

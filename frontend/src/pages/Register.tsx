@@ -38,7 +38,7 @@ export default function Register() {
 
   const update = (key: string, value: string) => setForm(prev => ({ ...prev, [key]: value }));
 
-  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20';
   const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
   return (
@@ -137,7 +137,7 @@ export default function Register() {
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition-all hover:from-emerald-700 hover:to-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Sparkles size={15} className="shrink-0" />
           {loading ? 'Creating your workspace...' : needsSetup ? 'Create Owner Account' : 'Start Free Trial'}
@@ -148,7 +148,7 @@ export default function Register() {
         <ul className="mt-5 space-y-1.5 text-xs text-gray-500">
           {['14-day free trial — no credit card required', 'Cancel anytime from Subscription'].map((line) => (
             <li key={line} className="flex items-center justify-center gap-1.5 lg:justify-start">
-              <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+              <CheckCircle2 size={14} className="shrink-0 text-rose-600" />
               {line}
             </li>
           ))}
@@ -157,11 +157,11 @@ export default function Register() {
 
       <p className="mt-4 text-center text-sm text-gray-500">
         Joining an existing team?{' '}
-        <Link to="/accept-invite" className="font-semibold text-emerald-600 hover:underline">Accept an invitation</Link>
+        <Link to="/accept-invite" className="font-semibold text-rose-600 hover:underline">Accept an invitation</Link>
       </p>
 
       <p className="mt-6 text-center text-sm text-gray-500">
-        Already have an account? <Link to="/login" className="font-semibold text-emerald-600 hover:underline">Sign In</Link>
+        Already have an account? <Link to="/login" className="font-semibold text-rose-600 hover:underline">Sign In</Link>
       </p>
     </AuthShell>
   );

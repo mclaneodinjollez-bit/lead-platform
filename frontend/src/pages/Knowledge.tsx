@@ -9,7 +9,7 @@ export default function Knowledge() {
   return (
     <div className="min-w-0">
       <div className="mb-5 flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-600">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-rose-50 text-rose-600">
           <BookOpen size={22} />
         </span>
         <div className="min-w-0">

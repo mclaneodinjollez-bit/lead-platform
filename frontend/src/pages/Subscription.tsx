@@ -37,7 +37,7 @@ function usageBar(label: string, used: number, limit: number | null) {
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-        <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-500" style={{ width: limit === null ? '100%' : `${pct}%` }} />
+        <div className="h-full rounded-full bg-gradient-to-r from-rose-500 to-rose-500" style={{ width: limit === null ? '100%' : `${pct}%` }} />
       </div>
     </div>
   );
@@ -97,7 +97,7 @@ export default function Subscription() {
   return (
     <div className="min-w-0">
       <div className="mb-5 flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-600 to-pink-600 text-white shadow-md shadow-rose-600/20">
           <Crown size={22} />
         </span>
         <div className="min-w-0">
@@ -132,7 +132,7 @@ export default function Subscription() {
             <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">Current plan</p>
             <p className="halo-display mt-1 text-2xl font-extrabold text-gray-900">
               {currentPlan ? currentPlan.name : current.plan || 'Free'}
-              <span className="ml-2 align-middle text-xs font-semibold capitalize text-emerald-600">
+              <span className="ml-2 align-middle text-xs font-semibold capitalize text-rose-600">
                 {current.planStatus === 'trial' && trialDaysLeft !== null ? `· ${trialDaysLeft} trial days left` : current.planStatus ? `· ${String(current.planStatus).replace('_', ' ')}` : ''}
               </span>
             </p>
@@ -173,11 +173,11 @@ export default function Subscription() {
             <div
               key={plan.id}
               className={`relative flex flex-col rounded-2xl border bg-white p-5 shadow-sm ${
-                isCurrent ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-gray-100'
+                isCurrent ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-gray-100'
               }`}
             >
               {isCurrent && (
-                <span className="absolute -top-3 left-4 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
+                <span className="absolute -top-3 left-4 rounded-full bg-gradient-to-r from-rose-600 to-pink-600 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
                   Current plan
                 </span>
               )}
@@ -194,12 +194,12 @@ export default function Subscription() {
                 )}
               </p>
               <ul className="mt-4 space-y-2 border-t border-gray-100 pt-4 text-sm text-gray-600">
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {limitLabel(plan.limits.leads)} leads</li>
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {limitLabel(plan.limits.users)} team members</li>
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {limitLabel(plan.limits.agents)} AI agents</li>
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {limitLabel(plan.limits.knowledgeFiles)} knowledge files</li>
+                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> {limitLabel(plan.limits.leads)} leads</li>
+                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> {limitLabel(plan.limits.users)} team members</li>
+                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> {limitLabel(plan.limits.agents)} AI agents</li>
+                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> {limitLabel(plan.limits.knowledgeFiles)} knowledge files</li>
                 {plan.features.map((f) => (
-                  <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> <span className="break-words">{f}</span></li>
+                  <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> <span className="break-words">{f}</span></li>
                 ))}
               </ul>
               <button
@@ -208,8 +208,8 @@ export default function Subscription() {
                 onClick={() => checkout(plan.id)}
                 className={`mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                   isCurrent
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-700'
+                    ? 'bg-rose-50 text-rose-700'
+                    : 'bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-md shadow-rose-600/20 hover:from-rose-700 hover:to-pink-700'
                 }`}
               >
                 {isCurrent ? 'Current plan' : !isPaid ? 'Free trial' : busyPlan === plan.id ? 'Opening secure checkout...' : `Upgrade to ${plan.name}`}

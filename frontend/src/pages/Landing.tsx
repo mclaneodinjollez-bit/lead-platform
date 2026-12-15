@@ -1,0 +1,278 @@
+import { Link } from 'react-router-dom';
+import BotLogo from '../components/BotLogo';
+import { GmailIcon, WhatsAppIcon } from '../components/BrandIcons';
+import {
+  ArrowRight,
+  BookOpen,
+  Bot,
+  CalendarClock,
+  Check,
+  Crown,
+  MessageSquare,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Zap,
+} from 'lucide-react';
+
+const features = [
+  {
+    icon: Bot,
+    title: 'AI agents with roles',
+    text: 'Sales, support, booking and consultant agents — each with its own tone, language, instructions and knowledge. Activate whoever should be talking to leads right now.',
+  },
+  {
+    icon: BookOpen,
+    title: 'Your knowledge, your voice',
+    text: 'Teach your agent with FAQs and files — PDFs, price lists, photos and videos — plus your business story, services, questions and automation rules.',
+  },
+  {
+    icon: Target,
+    title: 'Leads qualified automatically',
+    text: 'Halo Halo greets every buyer, collects the details that matter in your order, and sends the right requirements for their product — even from one free-text message.',
+  },
+  {
+    icon: CalendarClock,
+    title: 'Follow-ups that never miss',
+    text: 'Personalized follow-ups on WhatsApp, email and SMS — inside the 24-hour window or with approved templates — with retries and human takeover built in.',
+  },
+  {
+    icon: Zap,
+    title: 'Automation rules',
+    text: 'Keyword-to-reply, hand-to-human and send-requirements rules for the moments that should always work the same way. No AI key required for these.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Private by design',
+    text: 'Encrypted provider credentials, role-based team access, opt-out handling and complete audit trails for every workspace.',
+  },
+];
+
+const plans = [
+  { name: 'Free Trial', price: 'Free', period: '14 days', features: ['1 AI agent', '100 leads', 'WhatsApp, Email & SMS', 'Knowledge base'] },
+  { name: 'Starter', price: '$19', period: '/ month', features: ['3 AI agents', '500 leads', '3 team members', 'Automation rules'] },
+  { name: 'Growth', price: '$49', period: '/ month', features: ['Unlimited agents', '5,000 leads', '10 team members', 'Knowledge files'] },
+  { name: 'Pro', price: '$99', period: '/ month', features: ['Unlimited everything', 'Priority support', 'High-volume sending'] },
+];
+
+export default function Landing() {
+  return (
+    <div className="min-h-dvh bg-white text-gray-900">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b border-rose-100/70 bg-white/85 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+          <Link to="/" className="flex items-center gap-2.5">
+            <BotLogo size={38} />
+            <span className="halo-display text-lg font-extrabold tracking-tight">
+              Halo <span className="text-rose-500">Halo</span>
+            </span>
+          </Link>
+          <nav className="ml-6 hidden items-center gap-5 text-sm font-medium text-gray-600 md:flex">
+            <a href="#features" className="hover:text-rose-600">Features</a>
+            <a href="#how" className="hover:text-rose-600">How it works</a>
+            <a href="#pricing" className="hover:text-rose-600">Pricing</a>
+          </nav>
+          <div className="ml-auto flex items-center gap-2">
+            <Link to="/login" className="rounded-full px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-rose-50 hover:text-rose-700">
+              Sign in
+            </Link>
+            <Link
+              to="/register"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-rose-500/25 transition-all hover:from-rose-600 hover:to-pink-600"
+            >
+              Start free <ArrowRight size={15} />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section
+        className="relative overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(760px 460px at 10% -10%, rgba(215,138,156,0.35), transparent 60%), radial-gradient(640px 420px at 95% 10%, rgba(199,123,140,0.22), transparent 60%), linear-gradient(180deg, #FDF3F5 0%, #FFFFFF 78%)',
+        }}
+      >
+        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-2 lg:pb-24">
+          <div className="min-w-0">
+            <p className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-rose-600 shadow-sm">
+              <Sparkles size={13} /> AI assistant for WhatsApp · Email · SMS
+            </p>
+            <h1 className="halo-display mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-gray-950 sm:text-5xl">
+              Every hello, handled <span className="bg-gradient-to-r from-rose-500 to-pink-500 bg-clip-text text-transparent">beautifully.</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-gray-600 sm:text-lg">
+              Halo Halo greets your leads the moment they message, answers from your own knowledge, collects
+              exactly the details you need, sends requirements and follows up — so no buyer waits and no lead goes cold.
+            </p>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+              <Link
+                to="/register"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 px-6 text-sm font-bold text-white shadow-lg shadow-rose-500/30 transition-all hover:from-rose-600 hover:to-pink-600"
+              >
+                Start your free trial <ArrowRight size={16} />
+              </Link>
+              <a
+                href="#how"
+                className="inline-flex h-12 items-center justify-center rounded-full border border-rose-200 bg-white px-6 text-sm font-bold text-rose-700 shadow-sm transition-colors hover:bg-rose-50"
+              >
+                See how it works
+              </a>
+            </div>
+            <div className="mt-7 flex flex-wrap items-center gap-2.5 text-xs font-semibold text-gray-500">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
+                <WhatsAppIcon size={15} className="text-[#25D366]" /> WhatsApp
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
+                <GmailIcon size={15} className="text-[#EA4335]" /> Gmail & Outlook
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
+                <MessageSquare size={15} className="text-sky-500" /> SMS
+              </span>
+              <span className="text-gray-400">14-day trial · No credit card · Cancel anytime</span>
+            </div>
+          </div>
+
+          {/* Chat preview */}
+          <div className="relative mx-auto w-full max-w-md lg:max-w-none" aria-hidden="true">
+            <div className="halo-float-slow absolute -left-4 top-6 z-10 hidden items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 shadow-lg ring-1 ring-rose-100 sm:flex">
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-[#25D366] text-white"><WhatsAppIcon size={15} /></span>
+              <span className="text-xs font-bold text-gray-800">New lead in 9 seconds</span>
+            </div>
+            <div className="rounded-[28px] border border-rose-100 bg-white p-4 shadow-2xl shadow-rose-900/10 sm:p-5">
+              <div className="mb-4 flex items-center gap-3 border-b border-gray-100 pb-3">
+                <BotLogo size={40} />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-gray-900">Halo — your assistant</p>
+                  <p className="flex items-center gap-1.5 text-xs text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Online · replies instantly</p>
+                </div>
+              </div>
+              <div className="space-y-2.5 text-sm">
+                <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-gray-100 px-3.5 py-2.5 text-gray-800">Hi! I need a solar kit for my home in Kampala. Do you install?</div>
+                <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-rose-500 to-pink-500 px-3.5 py-2.5 text-white">Hello Jane! Yes, we install countrywide. May I have your email so I can send the catalogue & price list?</div>
+                <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-gray-100 px-3.5 py-2.5 text-gray-800">Thanks — jane@example.com</div>
+                <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-rose-500 to-pink-500 px-3.5 py-2.5 text-white">Perfect. Sending your solar requirements now — and I will follow up tomorrow if you need anything else.</div>
+              </div>
+              <p className="mt-4 flex items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                <Check size={14} className="shrink-0" /> Lead qualified · Requirements sent · Follow-up scheduled
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Features */}
+      <section id="features" className="scroll-mt-20 border-t border-gray-100">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Everything a growth team needs</h2>
+          <p className="mx-auto mt-3 max-w-2xl text-center text-sm leading-relaxed text-gray-500 sm:text-base">
+            One workspace for conversations, knowledge and follow-through — customized by each business, no code required.
+          </p>
+          <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {features.map((f) => (
+              <div key={f.title} className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md sm:p-6">
+                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-rose-500 to-pink-500 text-white shadow-md shadow-rose-500/25">
+                  <f.icon size={20} />
+                </span>
+                <h3 className="mt-4 text-base font-bold text-gray-900">{f.title}</h3>
+                <p className="mt-1.5 break-words text-sm leading-relaxed text-gray-500">{f.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section id="how" className="scroll-mt-20 bg-rose-50/60">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Live in three steps</h2>
+          <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[
+              { step: '1', title: 'Connect your channels', text: 'Scan a WhatsApp QR code or sign in with Google/Microsoft for email, then send a test message. Most businesses are live in under five minutes.' },
+              { step: '2', title: 'Shape your agent', text: 'Pick a role — sales, support, booking — add your knowledge and files, choose the questions to ask, and press Make live.' },
+              { step: '3', title: 'Watch leads flow in', text: 'Halo Halo qualifies, sends requirements and follows up automatically, while your team jumps in whenever a human touch wins the deal.' },
+            ].map((s) => (
+              <div key={s.step} className="rounded-3xl bg-white p-6 shadow-sm">
+                <span className="halo-display grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-rose-500 to-pink-500 text-lg font-extrabold text-white shadow-md shadow-rose-500/25">{s.step}</span>
+                <h3 className="mt-4 text-base font-bold text-gray-900">{s.title}</h3>
+                <p className="mt-1.5 break-words text-sm leading-relaxed text-gray-500">{s.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing */}
+      <section id="pricing" className="scroll-mt-20">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Simple, honest pricing</h2>
+          <p className="mt-3 text-center text-sm text-gray-500">Start free for 14 days. No credit card required.</p>
+          <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {plans.map((plan) => (
+              <div key={plan.name} className="flex flex-col rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
+                <h3 className="halo-display text-lg font-extrabold text-gray-900">{plan.name}</h3>
+                <p className="mt-3">
+                  <span className="halo-display text-3xl font-extrabold text-gray-950">{plan.price}</span>{' '}
+                  <span className="text-sm text-gray-500">{plan.period}</span>
+                </p>
+                <ul className="mt-4 flex-1 space-y-2 border-t border-gray-100 pt-4 text-sm text-gray-600">
+                  {plan.features.map((f) => (
+                    <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-500" /> {f}</li>
+                  ))}
+                </ul>
+                <Link
+                  to="/register"
+                  className={`mt-6 inline-flex h-11 items-center justify-center rounded-full text-sm font-bold transition-all ${
+                    plan.name === 'Free Trial'
+                      ? 'border border-rose-200 text-rose-700 hover:bg-rose-50'
+                      : 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md shadow-rose-500/25 hover:from-rose-600 hover:to-pink-600'
+                  }`}
+                >
+                  {plan.name === 'Free Trial' ? 'Start free trial' : `Choose ${plan.name}`}
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="px-4 pb-16 sm:px-6 sm:pb-20">
+        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[32px] bg-gradient-to-r from-rose-700 via-rose-600 to-pink-600 px-6 py-12 text-center text-white shadow-xl shadow-rose-600/25 sm:px-10">
+          <div className="absolute -left-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
+          <div className="absolute -bottom-24 -right-10 h-64 w-64 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
+          <BotLogo size={64} className="relative mx-auto" />
+          <h2 className="halo-display relative mt-5 text-3xl font-extrabold tracking-tight">Your next customer is already messaging.</h2>
+          <p className="relative mx-auto mt-3 max-w-xl text-sm leading-relaxed text-rose-50/90 sm:text-base">
+            Be the business that answers first — politely, accurately, and around the clock.
+          </p>
+          <Link
+            to="/register"
+            className="relative mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-bold text-rose-700 shadow-lg transition-colors hover:bg-rose-50"
+          >
+            <Crown size={16} /> Start free — no card required
+          </Link>
+        </div>
+      </section>
+
+      <footer className="border-t border-gray-100">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 py-8 text-center sm:flex-row sm:justify-between sm:px-6 sm:text-left">
+          <div className="flex items-center gap-2.5">
+            <BotLogo size={32} />
+            <div>
+              <p className="halo-display text-sm font-extrabold text-gray-900">Halo Halo</p>
+              <p className="text-xs text-gray-400">Every hello, handled beautifully.</p>
+            </div>
+          </div>
+          <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-gray-500">
+            <Link to="/privacy" className="hover:text-rose-600">Privacy Policy</Link>
+            <Link to="/terms" className="hover:text-rose-600">Terms of Service</Link>
+            <Link to="/login" className="hover:text-rose-600">Sign in</Link>
+            <Link to="/register" className="font-semibold text-rose-600 hover:underline">Start free</Link>
+          </nav>
+        </div>
+      </footer>
+    </div>
+  );
+}

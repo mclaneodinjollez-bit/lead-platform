@@ -9,6 +9,7 @@ interface User {
   lastName: string;
   role: string;
   tenantId: string | null;
+  emailVerifiedAt?: string | null;
 }
 
 interface AuthContextType {
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           lastName: u.last_name,
           role: u.role,
           tenantId: u.tenant_id,
+          emailVerifiedAt: u.email_verified_at || null,
         };
         setUser(userData);
         localStorage.setItem('user', JSON.stringify(userData));
@@ -67,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastName: u.lastName,
       role: u.role,
       tenantId: u.tenantId,
+      emailVerifiedAt: u.emailVerifiedAt || null,
     };
     localStorage.setItem('user', JSON.stringify(userData));
     setToken(t);
@@ -84,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       lastName: u.lastName,
       role: u.role,
       tenantId: u.tenantId,
+      emailVerifiedAt: u.emailVerifiedAt || null,
     };
     localStorage.setItem('user', JSON.stringify(userData));
     setToken(t);

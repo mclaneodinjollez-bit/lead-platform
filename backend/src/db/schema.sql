@@ -457,6 +457,17 @@ CREATE TABLE IF NOT EXISTS team_invitations (
 );
 CREATE INDEX IF NOT EXISTS idx_team_invitations_tenant ON team_invitations(tenant_id, created_at DESC);
 
+-- UPGRADE: Public-launch packaging (email verification).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ DEFAULT NOW();
+CREATE TABLE IF NOT EXISTS email_verifications (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_email_verifications_user ON email_verifications(user_id);
+
 -- Allow SMS as a follow-up channel
 ALTER TABLE follow_ups DROP CONSTRAINT IF EXISTS follow_ups_channel_check;
 ALTER TABLE follow_ups ADD CONSTRAINT follow_ups_channel_check CHECK (channel IN ('whatsapp','email','sms','both'));

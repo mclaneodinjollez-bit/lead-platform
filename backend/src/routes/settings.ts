@@ -259,6 +259,19 @@ router.get('/integrations', async (req: AuthRequest, res) => {
   });
 });
 
+// Platform readiness checklist for the workspace owner (public-launch setup).
+router.get('/readiness', requireRole('admin'), async (_req: AuthRequest, res) => {
+  res.json({
+    googleAuth: Boolean(config.googleClientId && config.googleClientSecret),
+    microsoftOAuth: Boolean(config.microsoftClientId && config.microsoftClientSecret),
+    stripePayments: Boolean(config.stripeSecretKey),
+    stripeWebhook: Boolean(config.stripeWebhookSecret),
+    platformSmtp: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD),
+    publicBaseUrl: Boolean(config.baseUrl),
+    managedEvolution: Boolean(config.evolutionUrl && config.evolutionApiKey),
+  });
+});
+
 // Preview the AI assistant with a test message. Nothing is sent to WhatsApp and
 // no lead is created; the reply uses the saved AI settings and business context.
 const aiTestSchema = z.object({ message: z.string().trim().min(1).max(1000) });

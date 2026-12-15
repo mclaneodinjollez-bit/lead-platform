@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../api/client';
 import {
   LayoutDashboard, Users, MessageSquare, FileText, FolderOpen,
-  Calendar, Settings, ScrollText, LogOut, Menu, X, Shield, Bot, BookOpen, Crown
+  Calendar, Settings, ScrollText, LogOut, Menu, X, Shield, Bot, BookOpen, Crown, Mail
 } from 'lucide-react';
 import BotLogo from './BotLogo';
 
@@ -26,6 +27,16 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [verifySent, setVerifySent] = useState(false);
+
+  const resendVerification = async () => {
+    try {
+      await api.post('/auth/resend-verification');
+      setVerifySent(true);
+    } catch {
+      // Non-blocking reminder: ignore failures silently.
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -100,7 +111,7 @@ export default function Layout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-gradient-to-r from-emerald-50 to-emerald-50 font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-100'
+                    ? 'bg-gradient-to-r from-rose-50 to-rose-50 font-semibold text-rose-700 ring-1 ring-inset ring-rose-100'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`
               }
@@ -115,7 +126,7 @@ export default function Layout() {
           <NavLink
             to="/subscription"
             onClick={() => setSidebarOpen(false)}
-            className="mb-3 block rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 p-3 text-white shadow-sm transition-opacity hover:opacity-95"
+            className="mb-3 block rounded-xl bg-gradient-to-r from-rose-600 via-pink-600 to-rose-600 p-3 text-white shadow-sm transition-opacity hover:opacity-95"
           >
             <span className="flex items-center gap-2 text-sm font-bold">
               <Crown size={16} className="shrink-0" /> Halo Halo Premium
@@ -162,6 +173,25 @@ export default function Layout() {
         </header>
 
         <main className="scroll-gutter flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8">
+          {user && !user.emailVerifiedAt && (
+            <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center">
+              <p className="flex min-w-0 flex-1 items-start gap-2">
+                <Mail size={16} className="mt-0.5 shrink-0" />
+                <span className="min-w-0 break-words">
+                  <strong>Verify your email</strong> — we sent a confirmation link to <span className="font-semibold">{user.email}</span>.
+                  {verifySent ? ' Sent again — check your inbox and spam folder.' : ''}
+                </span>
+              </p>
+              <button
+                type="button"
+                onClick={resendVerification}
+                disabled={verifySent}
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-white px-4 text-xs font-bold text-amber-800 ring-1 ring-amber-300 transition-colors hover:bg-amber-100 disabled:opacity-60"
+              >
+                {verifySent ? 'Email sent ✓' : 'Resend email'}
+              </button>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

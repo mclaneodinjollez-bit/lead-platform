@@ -31,7 +31,7 @@ const emptyForm = { title: '', category: '', content: '', is_active: true };
 function fileBadge(item: KnowledgeItem) {
   const mime = String(item.mime_type || '');
   const ext = String(item.file_name || '').split('.').pop()?.toUpperCase() || 'FILE';
-  if (mime.startsWith('image/')) return { icon: ImageIcon, label: ext, classes: 'bg-teal-50 text-teal-700' };
+  if (mime.startsWith('image/')) return { icon: ImageIcon, label: ext, classes: 'bg-pink-50 text-pink-700' };
   if (mime.startsWith('video/')) return { icon: Film, label: ext, classes: 'bg-rose-50 text-rose-700' };
   if (mime.startsWith('audio/')) return { icon: Music, label: ext, classes: 'bg-amber-50 text-amber-700' };
   if (mime === 'application/pdf') return { icon: FileText, label: 'PDF', classes: 'bg-red-50 text-red-700' };
@@ -209,7 +209,7 @@ export default function KnowledgeManager({ canEdit }: Props) {
                   <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
                     <span className="max-w-full truncate">{item.file_name}</span>
                     {item.download_url && (
-                      <a href={item.download_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-emerald-600 hover:underline">
+                      <a href={item.download_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:underline">
                         <ExternalLink size={12} /> Open file
                       </a>
                     )}
@@ -351,7 +351,7 @@ export default function KnowledgeManager({ canEdit }: Props) {
               type="file"
               accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.mov,.m4v,.mp3,.wav,.ogg,.m4a,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.md,.json,.zip"
               onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-              className="block w-full max-w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-emerald-700 hover:file:bg-emerald-100"
+              className="block w-full max-w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-rose-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-rose-700 hover:file:bg-rose-100"
             />
             {uploadFile && (
               <p className="mt-1 break-words text-xs text-gray-500">

@@ -24,7 +24,7 @@ export default function ForgotPassword() {
     }
   };
 
-  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20';
 
   return (
     <AuthShell>
@@ -52,7 +52,7 @@ export default function ForgotPassword() {
           </div>
           <Link
             to="/login"
-            className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-700"
+            className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 hover:from-rose-700 hover:to-pink-700"
           >
             Back to Sign In
           </Link>
@@ -75,7 +75,7 @@ export default function ForgotPassword() {
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition-all hover:from-emerald-700 hover:to-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Mail size={15} className="shrink-0" />
             {loading ? 'Sending...' : 'Send Reset Link'}
@@ -84,7 +84,7 @@ export default function ForgotPassword() {
       )}
 
       <p className="mt-6 text-center text-sm text-gray-500">
-        <Link to="/login" className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 hover:underline">
+        <Link to="/login" className="inline-flex items-center gap-1.5 font-semibold text-rose-600 hover:underline">
           <ArrowLeft size={14} /> Back to Sign In
         </Link>
       </p>

@@ -41,10 +41,10 @@ const DEFAULT_COLLECT_FIELDS = [
   { key: 'location', label: 'Location', prompt: 'Could you please share your location (city/country)?', enabled: true },
   { key: 'product_interest', label: 'Product or service', prompt: 'What product or service are you interested in?', enabled: true },
 ];
-const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-gray-50 disabled:text-gray-500';
+const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 const cardClass = 'w-full max-w-3xl space-y-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
-const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-emerald-700 hover:to-teal-700 disabled:cursor-not-allowed disabled:opacity-50';
+const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-rose-600 to-pink-600 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 const emptyEditor = {
@@ -455,7 +455,7 @@ export default function Assistant() {
             </div>
             {selected && !selected.is_active && canEdit && (
               <button type="button" onClick={activateAgent} disabled={Boolean(busy)} className={secondaryButton}>
-                <Power size={15} className="shrink-0 text-emerald-600" /> Make live
+                <Power size={15} className="shrink-0 text-rose-600" /> Make live
               </button>
             )}
             {selected?.is_active && (
@@ -479,16 +479,16 @@ export default function Assistant() {
           {showPresets && canEdit && (
             <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 sm:grid-cols-2 lg:grid-cols-3">
               {roles.map((preset) => (
-                <div key={preset.id} className="flex flex-col rounded-xl border border-gray-200 p-3 transition-colors hover:border-emerald-300 hover:bg-emerald-50/40">
+                <div key={preset.id} className="flex flex-col rounded-xl border border-gray-200 p-3 transition-colors hover:border-rose-300 hover:bg-rose-50/40">
                   <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
-                    <Bot size={15} className="shrink-0 text-emerald-600" /> {preset.label}
+                    <Bot size={15} className="shrink-0 text-rose-600" /> {preset.label}
                   </p>
                   <p className="mt-1 flex-1 break-words text-xs text-gray-500">{preset.description}</p>
                   <button
                     type="button"
                     onClick={() => createFromPreset(preset)}
                     disabled={Boolean(busy)}
-                    className="mt-3 inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    className="mt-3 inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
                   >
                     <Sparkles size={13} className="shrink-0" />
                     {busy === `preset-${preset.id}` ? 'Creating...' : `Create ${preset.label}`}
@@ -509,7 +509,7 @@ export default function Assistant() {
         {selected && (
           <form onSubmit={saveAgent} className={cardClass}>
             <div className="flex items-center gap-2">
-              <Bot size={18} className="shrink-0 text-emerald-600" />
+              <Bot size={18} className="shrink-0 text-rose-600" />
               <h2 className="text-base font-semibold text-gray-900">Configure “{selected.name}”</h2>
             </div>
 
@@ -570,7 +570,7 @@ export default function Assistant() {
               <label htmlFor="agent-prompt" className={labelClass}>System prompt (instructions)</label>
               <textarea id="agent-prompt" value={editor.systemPrompt} disabled={!canEdit} maxLength={8000} rows={6} onChange={(e) => set({ systemPrompt: e.target.value })} className={`${inputClass} resize-y`} placeholder="Tell the agent how to behave..." />
               <p className="mt-1 text-xs text-gray-500">
-                Knowledge from the <Link to="/knowledge" className="font-medium text-emerald-600 hover:underline">Knowledge Base</Link> and
+                Knowledge from the <Link to="/knowledge" className="font-medium text-rose-600 hover:underline">Knowledge Base</Link> and
                 the questions and rules below are added automatically.
               </p>
             </div>
@@ -598,7 +598,7 @@ export default function Assistant() {
                 checked={editor.extractEnabled}
                 disabled={!canEdit}
                 onChange={(e) => set({ extractEnabled: e.target.checked })}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
               />
               <span>
                 <span className="block font-medium text-gray-900">Understand free-text answers</span>
@@ -642,7 +642,7 @@ export default function Assistant() {
                     checked={field.enabled !== false}
                     disabled={!canEdit}
                     onChange={(e) => updateCollectField(index, { enabled: e.target.checked })}
-                    className="h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
+                    className="h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
                   />
                   <input
                     aria-label="Field label"
@@ -686,7 +686,7 @@ export default function Assistant() {
                   placeholder="New question label, e.g. Company name"
                   aria-label="New question label"
                 />
-                <button type="button" onClick={addCustomField} disabled={!newCustomLabel.trim()} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-600 bg-white px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="button" onClick={addCustomField} disabled={!newCustomLabel.trim()} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-rose-600 bg-white px-3 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50">
                   <Plus size={15} className="shrink-0" /> Add question
                 </button>
               </div>
@@ -740,7 +740,7 @@ export default function Assistant() {
                       checked={rule.enabled !== false}
                       disabled={!canEdit}
                       onChange={(e) => updateRule(index, { enabled: e.target.checked })}
-                      className="h-4 w-4 rounded border-gray-300 accent-emerald-600"
+                      className="h-4 w-4 rounded border-gray-300 accent-rose-600"
                     />
                     On
                   </label>
@@ -752,7 +752,7 @@ export default function Assistant() {
             ))}
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => setBotRules([...botRules, { keyword: '', response: '', action: 'none', enabled: true }])} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-600 bg-white px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50">
+                <button type="button" onClick={() => setBotRules([...botRules, { keyword: '', response: '', action: 'none', enabled: true }])} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-600 bg-white px-3 text-sm font-medium text-rose-700 hover:bg-rose-50">
                   <Plus size={15} className="shrink-0" /> Add rule
                 </button>
                 <button type="submit" disabled={Boolean(busy)} className={primaryButton}>
@@ -767,7 +767,7 @@ export default function Assistant() {
         {/* Provider connection */}
         <form onSubmit={saveProvider} className={cardClass}>
           <div className="flex items-center gap-2">
-            <ShieldCheck size={18} className="shrink-0 text-emerald-600" />
+            <ShieldCheck size={18} className="shrink-0 text-rose-600" />
             <h2 className="text-base font-semibold text-gray-900">AI provider connection</h2>
           </div>
           <p className="-mt-2 text-sm text-gray-500">
@@ -841,7 +841,7 @@ export default function Assistant() {
             <div className="max-h-80 space-y-2 overflow-y-auto rounded-lg bg-gray-50 p-3">
               {testMessages.map((msg, i) => (
                 <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${msg.role === 'user' ? 'rounded-br-sm bg-emerald-600 text-white' : 'rounded-bl-sm border border-gray-200 bg-white text-gray-800'}`}>
+                  <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${msg.role === 'user' ? 'rounded-br-sm bg-rose-600 text-white' : 'rounded-bl-sm border border-gray-200 bg-white text-gray-800'}`}>
                     {msg.text}
                   </div>
                 </div>

@@ -83,14 +83,21 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
   };
 
   return (
-    <button
-      type="button"
-      onClick={start}
-      disabled={busy}
-      className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <GoogleIcon />
-      {busy ? 'Waiting for Google...' : mode === 'register' ? 'Sign up with Google' : 'Continue with Google'}
-    </button>
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={start}
+        disabled={busy}
+        className="flex w-full items-center justify-center gap-3 rounded-full border border-gray-200 bg-white px-4 py-3.5 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <GoogleIcon />
+        {busy ? 'Waiting for Google...' : mode === 'register' ? 'Sign up with Google' : 'Continue with Google'}
+      </button>
+      {configured === false && (
+        <p className="text-center text-[11px] leading-relaxed text-gray-400">
+          Google sign-in activates when the administrator adds the Google keys in Vercel env settings.
+        </p>
+      )}
+    </div>
   );
 }

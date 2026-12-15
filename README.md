@@ -1,4 +1,8 @@
-# WhatsApp Lead Acquisition & Conversion Platform
+# Halo Halo — AI Lead Assistant
+
+> Halo Halo is a multi-tenant SaaS platform where each business gets customizable AI agents for WhatsApp, Email and SMS: lead qualification, requirements delivery, knowledge base, automated follow-ups and team inbox — with subscriptions (Free Trial / Starter / Growth / Pro).
+>
+> Public-launch switches (Google sign-in, Stripe payments, platform SMTP for password-reset/verification mail, managed Evolution server) are environment variables — see `.env.example`. The Settings → Business "Platform readiness" checklist shows what is enabled. Google sign-in redirect URI: `<BASE_URL>/api/auth/google/callback`; Stripe webhook: `<BASE_URL>/api/subscription/webhook`.
 
 A complete, production-ready platform for automated WhatsApp lead acquisition, qualification, follow-up, and conversion tracking.
 

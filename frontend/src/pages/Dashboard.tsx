@@ -65,7 +65,7 @@ export default function Dashboard() {
 
   return (
     <div className="min-w-0">
-      <div className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-800 via-emerald-600 to-teal-600 p-5 text-white shadow-lg shadow-emerald-600/20 sm:mb-6 sm:p-6">
+      <div className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-to-r from-rose-900 via-rose-600 to-pink-600 p-5 text-white shadow-lg shadow-rose-600/20 sm:mb-6 sm:p-6">
         <div className="absolute -right-10 -top-14 h-44 w-44 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
         <div className="relative flex items-center gap-4">
           <BotLogo size={58} className="shrink-0 drop-shadow-lg" />
@@ -73,12 +73,12 @@ export default function Dashboard() {
             <h1 className="halo-display truncate text-xl font-extrabold tracking-tight text-white sm:text-2xl">
               Welcome{user?.firstName ? `, ${user.firstName}` : ''} to Halo Halo
             </h1>
-            <p className="mt-1 break-words text-sm text-emerald-50/85">
+            <p className="mt-1 break-words text-sm text-rose-50/85">
               Your assistant is qualifying leads and following up automatically. Here is what is happening today.
             </p>
           </div>
           <div className="hidden shrink-0 flex-col gap-2 sm:flex">
-            <Link to="/assistant" className="rounded-full bg-white px-4 py-2 text-center text-xs font-bold text-emerald-800 shadow-sm transition-colors hover:bg-emerald-50">
+            <Link to="/assistant" className="rounded-full bg-white px-4 py-2 text-center text-xs font-bold text-rose-800 shadow-sm transition-colors hover:bg-rose-50">
               Open AI Assistant
             </Link>
             <Link to="/knowledge" className="rounded-full bg-white/15 px-4 py-2 text-center text-xs font-bold text-white ring-1 ring-inset ring-white/30 transition-colors hover:bg-white/25">
