@@ -145,6 +145,14 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   const [result, setResult] = useState<Record<string, Notice>>({});
   const [testTo, setTestTo] = useState<Record<string, string>>({});
   const [advancedOpen, setAdvancedOpen] = useState<Record<string, boolean>>({});
+  const [openChannels, setOpenChannels] = useState<Record<string, boolean>>({});
+  const channelsInitRef = useRef(false);
+  const toggleChannel = (id: string) =>
+    setOpenChannels((prev) => ({ ...prev, [id]: !prev[id] }));
+  const openChannel = (id: string) => {
+    setOpenChannels((prev) => ({ ...prev, [id]: true }));
+    document.getElementById(`integration-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const [copiedKey, setCopiedKey] = useState('');
 
   // WhatsApp QR / Evolution state
@@ -206,6 +214,20 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
       alive = false;
     };
   }, []);
+
+  // Open the first channel that still needs setup; connected ones stay collapsed.
+  useEffect(() => {
+    if (channelsInitRef.current || channels.length === 0) return;
+    channelsInitRef.current = true;
+    const waConnected = Boolean(settings?.whatsapp_connected_at);
+    const emConnected = Boolean(
+      settings?.email_connected_at ||
+        (settings?.smtp_host && settings?.smtp_user && settings?.smtp_password === MASK) ||
+        ((settings?.email_auth_type === 'google' || settings?.email_auth_type === 'microsoft') &&
+          settings?.email_oauth_refresh_token === MASK)
+    );
+    setOpenChannels({ whatsapp: !waConnected, email: waConnected && !emConnected, sms: waConnected && emConnected });
+  }, [channels, settings]);
 
   const refresh = useCallback(async () => {
     try {
@@ -912,7 +934,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Connection overview">
           {[
             {
-              href: '#integration-whatsapp',
+              id: 'whatsapp',
               icon: WhatsAppIcon,
               iconClasses: 'bg-emerald-500 text-white',
               label: 'WhatsApp',
@@ -923,7 +945,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               statusClasses: whatsappConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600',
             },
             {
-              href: '#integration-email',
+              id: 'email',
               icon: Mail,
               iconClasses: 'bg-emerald-600 text-white',
               label: 'Email',
@@ -932,7 +954,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               statusClasses: emailConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600',
             },
             {
-              href: '#integration-sms',
+              id: 'sms',
               icon: Smartphone,
               iconClasses: 'bg-emerald-400 text-emerald-900',
               label: 'SMS',
@@ -941,10 +963,11 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               statusClasses: smsConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600',
             },
           ].map((item) => (
-            <a
+            <button
+              type="button"
               key={item.label}
-              href={item.href}
-              className="flex items-center gap-3 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
+              onClick={() => openChannel(item.id)}
+              className="flex items-center gap-3 rounded-2xl border border-gray-100 bg-white p-3.5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
             >
               <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${item.iconClasses}`}>
                 <item.icon size={19} />
@@ -956,7 +979,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${item.statusClasses}`}>
                 {item.connected ? 'Connected' : 'Set up'}
               </span>
-            </a>
+              <ChevronDown size={16} className="shrink-0 text-gray-400" />
+            </button>
           ))}
         </div>
 
@@ -974,7 +998,12 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
         {/* ============================== WHATSAPP ============================== */}
         {whatsappChannel && (
           <section id="integration-whatsapp" className={`${cardClass} scroll-mt-6`} aria-label="WhatsApp connection">
-            <div className="flex items-start justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => toggleChannel('whatsapp')}
+              aria-expanded={Boolean(openChannels.whatsapp)}
+              className="flex w-full items-center justify-between gap-3 text-left"
+            >
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
                   <WhatsAppIcon size={22} className="text-emerald-600" />
@@ -984,8 +1013,13 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   <p className="mt-0.5 break-words text-sm text-gray-500">{whatsappChannel.description}</p>
                 </div>
               </div>
-              {connectedBadge(whatsappConnected)}
-            </div>
+              <span className="flex shrink-0 items-center gap-2">
+                {connectedBadge(whatsappConnected)}
+                <ChevronDown size={18} className={`text-gray-400 transition-transform duration-200 ${openChannels.whatsapp ? 'rotate-180' : ''}`} />
+              </span>
+            </button>
+            {openChannels.whatsapp && (
+              <>
 
             {whatsappConnected && (
               <div className="mt-4 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1260,13 +1294,20 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             </p>
             {renderResult('whatsapp')}
             {renderAdvanced(whatsappChannel)}
+              </>
+            )}
           </section>
         )}
 
         {/* ================================ EMAIL =============================== */}
         {emailChannel && (
           <section id="integration-email" className={`${cardClass} scroll-mt-6`} aria-label="Email connection">
-            <div className="flex items-start justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => toggleChannel('email')}
+              aria-expanded={Boolean(openChannels.email)}
+              className="flex w-full items-center justify-between gap-3 text-left"
+            >
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
                   <Mail size={20} />
@@ -1276,8 +1317,13 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   <p className="mt-0.5 break-words text-sm text-gray-500">{emailChannel.description}</p>
                 </div>
               </div>
-              {connectedBadge(emailConnected)}
-            </div>
+              <span className="flex shrink-0 items-center gap-2">
+                {connectedBadge(emailConnected)}
+                <ChevronDown size={18} className={`text-gray-400 transition-transform duration-200 ${openChannels.email ? 'rotate-180' : ''}`} />
+              </span>
+            </button>
+            {openChannels.email && (
+              <>
 
             {emailConnected && (
               <div className="mt-4 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1510,13 +1556,20 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             {renderTest('email', 'Test email address', 'Send a test email')}
             {renderResult('email')}
             {renderAdvanced(emailChannel)}
+              </>
+            )}
           </section>
         )}
 
         {/* ================================= SMS =============================== */}
         {smsChannel && (
           <section id="integration-sms" className={`${cardClass} scroll-mt-6`} aria-label="SMS connection">
-            <div className="flex items-start justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => toggleChannel('sms')}
+              aria-expanded={Boolean(openChannels.sms)}
+              className="flex w-full items-center justify-between gap-3 text-left"
+            >
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
                   <Smartphone size={20} />
@@ -1526,12 +1579,19 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   <p className="mt-0.5 break-words text-sm text-gray-500">{smsChannel.description}</p>
                 </div>
               </div>
-              {connectedBadge(smsConfigured, 'Configured')}
-            </div>
+              <span className="flex shrink-0 items-center gap-2">
+                {connectedBadge(smsConfigured, 'Configured')}
+                <ChevronDown size={18} className={`text-gray-400 transition-transform duration-200 ${openChannels.sms ? 'rotate-180' : ''}`} />
+              </span>
+            </button>
+            {openChannels.sms && (
+              <>
 
             <div className="mt-4">{renderRawForm(smsChannel)}</div>
             {renderTest('sms', 'Test phone number with country code', 'Send a test SMS')}
             {renderResult('sms')}
+              </>
+            )}
           </section>
         )}
       </div>

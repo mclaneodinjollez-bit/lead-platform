@@ -150,8 +150,8 @@ export default function Assistant() {
   const [busy, setBusy] = useState<string | null>(null);
   const [showPresets, setShowPresets] = useState(false);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    editor: true,
-    questions: true,
+    editor: false,
+    questions: false,
     provider: false,
     safeguards: false,
     test: false,
@@ -247,6 +247,7 @@ export default function Assistant() {
         setEditor(editorFromAgent(created));
       }
       setShowPresets(false);
+      setOpenSections((prev) => ({ ...prev, editor: true }));
       setNotice(`${preset.label} created. Edit its configuration below, then activate it to go live.`);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Could not create the agent.');
@@ -1002,7 +1003,7 @@ export default function Assistant() {
             <p
               role={providerTestResult.ok ? 'status' : 'alert'}
               className={`flex items-start gap-1.5 rounded-xl p-3 text-sm ${
-                providerTestResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'
+                providerTestResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-emerald-50 text-emerald-700'
               }`}
             >
               {providerTestResult.ok ? (

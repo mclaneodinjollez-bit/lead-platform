@@ -2,26 +2,26 @@
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#A7F3D0"/>
-      <stop offset="0.52" stop-color="#34D399"/>
+      <stop offset="0.45" stop-color="#34D399"/>
+      <stop offset="0.75" stop-color="#059669"/>
       <stop offset="1" stop-color="#047857"/>
-    </linearGradient>
-    <linearGradient id="gold" x1="14" y1="6" x2="50" y2="18" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#ECFDF5"/>
-      <stop offset="1" stop-color="#6EE7B7"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="16" fill="url(#g)"/>
-  <circle cx="18" cy="12" r="10" fill="#ffffff" opacity="0.14"/>
+  <circle cx="18" cy="12" r="10" fill="#ffffff" opacity="0.16"/>
   <circle cx="54" cy="56" r="12" fill="#ffffff" opacity="0.10"/>
-  <ellipse cx="32" cy="12.5" rx="13" ry="4.4" fill="none" stroke="url(#gold)" stroke-width="3.2" transform="rotate(-8 32 12.5)"/>
-  <path d="M32 16v5" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
-  <rect x="10.5" y="34" width="5.5" height="10" rx="2.75" fill="#ffffff" opacity="0.92"/>
-  <rect x="48" y="34" width="5.5" height="10" rx="2.75" fill="#ffffff" opacity="0.92"/>
-  <rect x="16" y="21" width="32" height="26" rx="10" fill="#ffffff"/>
-  <path d="M26 46.4 32 54l6-7.6" fill="#ffffff"/>
-  <circle cx="26" cy="33" r="3" fill="#064E3B"/>
-  <circle cx="38" cy="33" r="3" fill="#064E3B"/>
-  <path d="M26 40.2c1.8 2 3.8 3 6 3s4.2-1 6-3" stroke="#00A86B" stroke-width="2.8" stroke-linecap="round" fill="none"/>
-  <circle cx="20.8" cy="38" r="1.8" fill="#A7F3D0" opacity="0.85"/>
-  <circle cx="43.2" cy="38" r="1.8" fill="#A7F3D0" opacity="0.85"/>
+  <path d="M13 64v-5c0-6.5 5-11 12-12.2L32 52l7-5.2c7 1.2 12 5.7 12 12.2v5H13Z" fill="#064E3B"/>
+  <path d="M26.5 46.8 32 54l5.5-7.2-1.7 9.2h-7.6l-1.7-9.2Z" fill="#ffffff"/>
+  <path d="M32 51.5 30.1 54l1 6.8.9 2.1.9-2.1 1-6.8L32 51.5Z" fill="#00A86B"/>
+  <path d="M18.5 36v-6a13.5 13.5 0 0 1 27 0v6" fill="none" stroke="#064E3B" stroke-width="4.5" stroke-linecap="round"/>
+  <rect x="17" y="19" width="30" height="26" rx="10" fill="#ffffff"/>
+  <rect x="12.5" y="30" width="7" height="13" rx="3.5" fill="#064E3B"/>
+  <rect x="44.5" y="30" width="7" height="13" rx="3.5" fill="#064E3B"/>
+  <circle cx="16" cy="36.5" r="1.7" fill="#34D399"/>
+  <circle cx="48" cy="36.5" r="1.7" fill="#34D399"/>
+  <circle cx="26" cy="31.5" r="3" fill="#064E3B"/>
+  <circle cx="38" cy="31.5" r="3" fill="#064E3B"/>
+  <path d="M26 39c1.8 2 3.8 3 6 3s4.2-1 6-3" stroke="#00A86B" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+  <circle cx="20.8" cy="36.5" r="1.8" fill="#A7F3D0"/>
+  <circle cx="43.2" cy="36.5" r="1.8" fill="#A7F3D0"/>
 </svg>
