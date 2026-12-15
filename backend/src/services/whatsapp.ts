@@ -15,6 +15,11 @@ export interface WhatsAppMessage {
 
 export const META_GRAPH_VERSION = 'v21.0';
 
+// Meta returns the id of a sent message as messages[0].id. Save it with the reply.
+export function extractMessageId(res: any): string | null {
+  return res?.messages?.[0]?.id || res?.key?.id || res?.id || null;
+}
+
 // Meta expects digits only, with the country code and no plus sign.
 export function toMetaNumber(raw: string): string {
   return (raw || '').replace(/[^0-9]/g, '');
@@ -459,16 +464,29 @@ async function processLeadMessage(tenantId: string, lead: any, conv: any, text: 
           );
 
           const waService = await getWhatsAppService(tenantId);
+
+          // Save each file or text we send, with the WhatsApp message id Meta returns.
+          const recordSent = async (res: any, content: string) => {
+            await pool.query(
+              `INSERT INTO messages (tenant_id, conversation_id, lead_id, direction, message_type, content, whatsapp_message_id, sent_by)
+               VALUES ($1, $2, $3, 'outbound', 'text', $4, $5, 'bot')`,
+              [tenantId, conv.id, lead.id, content, extractMessageId(res)]
+            );
+          };
+
           if (relevant.length > 0) {
             if (waService) {
               for (const r of relevant) {
                 if (r.file_url) {
                   const fullUrl = r.file_url.startsWith('http') ? r.file_url : `${process.env.BASE_URL || ''}${r.file_url}`;
-                  await waService.sendMedia(lead.phone, fullUrl, r.file_mime_type?.startsWith('image') ? 'image' : 'document', r.title, r.file_name);
+                  const res = await waService.sendMedia(lead.phone, fullUrl, r.file_mime_type?.startsWith('image') ? 'image' : 'document', r.title, r.file_name);
+                  await recordSent(res, `📄 ${r.title}`);
                 } else if (r.external_link) {
-                  await waService.sendText(lead.phone, `📄 ${r.title}\n${r.description || ''}\n\nLink: ${r.external_link}`);
+                  const body = `📄 ${r.title}\n${r.description || ''}\n\nLink: ${r.external_link}`;
+                  await recordSent(await waService.sendText(lead.phone, body), body);
                 } else if (r.description) {
-                  await waService.sendText(lead.phone, `📄 ${r.title}\n${r.description}`);
+                  const body = `📄 ${r.title}\n${r.description}`;
+                  await recordSent(await waService.sendText(lead.phone, body), body);
                 }
                 await pool.query(
                   `INSERT INTO lead_requirements (tenant_id, lead_id, requirement_id, sent_via) VALUES ($1,$2,$3,'whatsapp') ON CONFLICT DO NOTHING`,
@@ -479,10 +497,13 @@ async function processLeadMessage(tenantId: string, lead: any, conv: any, text: 
                 `UPDATE leads SET status = 'requirements_sent', requirements_sent_at = NOW(), last_activity_at = NOW() WHERE id = $1`,
                 [lead.id]
               );
-              await waService.sendText(lead.phone, `\n✅ I've sent you all the relevant information. Do you have any questions about what was shared?\n\nFeel free to ask anything!`);
+              const closing = `\n✅ I've sent you all the relevant information. Do you have any questions about what was shared?\n\nFeel free to ask anything!`;
+              await recordSent(await waService.sendText(lead.phone, closing), closing);
             }
           } else {
-            await waService?.sendText(lead.phone, 'I don\'t have specific documents for that yet, but I\'ll connect you with our team for more details. Is there anything else I can help with?');
+            const body = 'I don\'t have specific documents for that yet, but I\'ll connect you with our team for more details. Is there anything else I can help with?';
+            const res = await waService?.sendText(lead.phone, body);
+            if (waService) await recordSent(res, body);
           }
         } catch (e) {
           console.error('Auto-send requirements error:', e);
@@ -498,15 +519,20 @@ async function processLeadMessage(tenantId: string, lead: any, conv: any, text: 
   }
 
   if (reply) {
+    // Keep the WhatsApp message id Meta returns, so every reply can be traced.
+    let waId: string | null = null;
     if (service) {
-      try { await service.sendText(lead.phone, reply); } catch (e) { console.error('Send reply error:', e); }
+      try {
+        const sent = await service.sendText(lead.phone, reply);
+        waId = extractMessageId(sent);
+      } catch (e) { console.error('Send reply error:', e); }
     }
 
     // Save outbound message
     await pool.query(
-      `INSERT INTO messages (tenant_id, conversation_id, lead_id, direction, message_type, content, sent_by)
-       VALUES ($1, $2, $3, 'outbound', 'text', $4, 'bot')`,
-      [tenantId, conv.id, lead.id, reply]
+      `INSERT INTO messages (tenant_id, conversation_id, lead_id, direction, message_type, content, whatsapp_message_id, sent_by)
+       VALUES ($1, $2, $3, 'outbound', 'text', $4, $5, 'bot')`,
+      [tenantId, conv.id, lead.id, reply, waId]
     );
 
     await pool.query(
