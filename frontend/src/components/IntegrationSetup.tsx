@@ -94,9 +94,17 @@ export default function IntegrationSetup({ settings, onSaved }: Props) {
   };
 
   const test = async (channel: Channel) => {
+    const to = (testTo[channel.id] || '').trim();
+    if (!to) {
+      setResult({
+        ...result,
+        [channel.id]: { ok: false, text: 'Enter a test phone number first. No message was sent.' },
+      });
+      return;
+    }
     setBusy(channel.id);
     try {
-      const res = await api.post(`/settings/test/${channel.id}`, { to: testTo[channel.id] || '' });
+      const res = await api.post(`/settings/test/${channel.id}`, { to });
       setResult({ ...result, [channel.id]: { ok: true, text: res.data.message || 'It works.' } });
     } catch (err: any) {
       setResult({ ...result, [channel.id]: { ok: false, text: err.response?.data?.error || 'The test failed.' } });
@@ -223,6 +231,15 @@ export default function IntegrationSetup({ settings, onSaved }: Props) {
                 Send test
               </button>
             </div>
+
+            {channel.id === 'whatsapp' && (
+              <p className="text-xs text-gray-500 mt-3">
+                The test message arrives on the phone you type in the box, not on the business phone. A phone that
+                is logged in to the business number cannot show its own messages. On a brand new number, Meta can
+                only message people outside the 24-hour window with an approved template, and the test number can
+                only message numbers on your Meta recipient list.
+              </p>
+            )}
 
             {note && (
               <p className={`flex items-center gap-1 text-sm mt-3 ${note.ok ? 'text-green-700' : 'text-red-600'}`}>

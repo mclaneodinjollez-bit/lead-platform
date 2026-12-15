@@ -156,14 +156,25 @@ router.post('/test/:channel', async (req: AuthRequest, res) => {
       if (status.state === 'close') {
         return res.status(400).json({ error: 'The WhatsApp instance is not linked. Scan the QR code in Evolution API, then test again.' });
       }
-      if (to) {
-        await service.sendText(to, 'Test message from your lead platform. WhatsApp works.');
+      if (!to) {
+        return res.status(400).json({ error: 'Enter the phone number that should get the test message, with the country code. Example: +256700000000. No message was sent.' });
       }
-      await auditLog({ tenantId, userId: req.user!.id, action: 'settings.integration_tested', entityType: 'tenant_settings', entityId: tenantId, details: { channel } });
+      const sent = await service.sendText(to, 'Test message from your lead platform. WhatsApp works.');
+      const isMeta = (settings.whatsapp_provider || 'evolution') === 'meta_cloud';
+      // Meta returns a message id when it accepts the message. Without an id, nothing was sent.
+      const messageId = sent?.messages?.[0]?.id;
+      if (isMeta && !messageId) {
+        return res.status(502).json({ error: `Meta did not accept the message: ${JSON.stringify(sent).slice(0, 300)}` });
+      }
+      await auditLog({ tenantId, userId: req.user!.id, action: 'settings.integration_tested', entityType: 'tenant_settings', entityId: tenantId, details: { channel, to, messageId } });
       return res.json({
         ok: true,
         state: status.state,
-        message: to ? `Test message sent to ${to}.` : 'Credentials work. Add a number to send a test message.',
+        messageId,
+        sendingNumber: status.display_phone_number,
+        message: isMeta
+          ? `Meta accepted the message to ${to} from ${status.display_phone_number || 'your WhatsApp number'}. Open WhatsApp on that phone to see it. Message id ${messageId}.`
+          : `Test message sent to ${to}.`,
       });
     }
 
