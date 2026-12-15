@@ -391,6 +391,7 @@ ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_about TEXT;
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_services TEXT;
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_mode VARCHAR(20) DEFAULT 'guided';
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_extract_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_voice_replies BOOLEAN DEFAULT FALSE;
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_handoff_keywords TEXT[] DEFAULT ARRAY[]::TEXT[];
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_rules JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_collect_fields JSONB;

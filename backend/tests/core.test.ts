@@ -30,6 +30,7 @@ import {
 } from '../src/utils/bot-config';
 import { parseExtractionJson, effectiveAiConfig, aiProviderChain } from '../src/services/ai';
 import { platformFreeConfig, defaultModelForProvider, presetById } from '../src/config/ai-providers';
+import { extractDocumentText, understandMedia } from '../src/services/media-understanding';
 import { validateFirebaseClaims } from '../src/services/firebase-auth';
 import { PLANS, planById, subscriptionBlockReason, PAID_PLAN_IDS } from '../src/services/subscription';
 import {
@@ -612,4 +613,26 @@ test('extraction only runs for multi-detail messages, keeping simple replies ins
   assert.equal(shouldRunExtraction('Please change my email to jane.new@example.com'), true);
   assert.equal(shouldRunExtraction('Actually, I am now interested in car insurance instead'), true);
   assert.equal(shouldRunExtraction('I live in Kampala, and I am looking for a business loan this month'), true);
+});
+
+test('document text extraction handles text files and rejects unsupported types', async () => {
+  assert.equal(
+    await extractDocumentText(Buffer.from('Hello world\n\n\nPrice list inside\n'), 'text/plain', 'notes.txt'),
+    'Hello world\n\nPrice list inside'
+  );
+  assert.match(
+    (await extractDocumentText(Buffer.from('item,price\nsolar,100'), 'text/csv', 'prices.csv')) || '',
+    /solar,100/
+  );
+  // understandMedia routes documents through the same extractor.
+  assert.match(
+    (await understandMedia({ buffer: Buffer.from('Invoice total: 42'), mimeType: 'text/plain', fileName: 'invoice.txt', kind: 'document' }, {})) || '',
+    /Invoice total: 42/
+  );
+  // Unsupported binary formats and unconfigured audio transcription degrade to null.
+  assert.equal(await extractDocumentText(Buffer.from('x'), 'application/vnd.ms-excel', 'sheet.xls'), null);
+  assert.equal(
+    await understandMedia({ buffer: Buffer.from('not-audio'), mimeType: 'audio/ogg', fileName: 'voice.ogg', kind: 'audio' }, {}),
+    null
+  );
 });

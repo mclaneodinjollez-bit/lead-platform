@@ -156,7 +156,7 @@ export class WhatsAppService {
   }
 
   // Send media (image/document)
-  async sendMedia(to: string, mediaUrl: string, type: 'image' | 'document', caption?: string, filename?: string): Promise<any> {
+  async sendMedia(to: string, mediaUrl: string, type: 'image' | 'document' | 'audio', caption?: string, filename?: string): Promise<any> {
     try {
       if (this.isMeta) {
         return await this.metaSend({

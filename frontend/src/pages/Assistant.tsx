@@ -166,6 +166,7 @@ export default function Assistant() {
   const [providerPresets, setProviderPresets] = useState<any[]>(FALLBACK_PROVIDER_PRESETS);
   const [platformFreeAvailable, setPlatformFreeAvailable] = useState(false);
   const [optoutText, setOptoutText] = useState('');
+  const [voiceReplies, setVoiceReplies] = useState(false);
   const [collectFields, setCollectFields] = useState<any[]>(DEFAULT_COLLECT_FIELDS);
   const [botRules, setBotRules] = useState<any[]>([]);
   const [newCustomLabel, setNewCustomLabel] = useState('');
@@ -196,6 +197,7 @@ export default function Assistant() {
       setPlatformFreeAvailable(Boolean(providersRes?.data?.platformFree?.available));
       setProviderKeyMasked(s.ai_api_key === MASK);
       setOptoutText(Array.isArray(s.optout_keywords) ? s.optout_keywords.join(', ') : '');
+      setVoiceReplies(Boolean(s.bot_voice_replies));
       setCollectFields(
         Array.isArray(s.bot_collect_fields) && s.bot_collect_fields.length > 0 ? s.bot_collect_fields : DEFAULT_COLLECT_FIELDS
       );
@@ -389,6 +391,7 @@ export default function Assistant() {
     try {
       await api.put('/settings/config', {
         optout_keywords: optoutText.split(',').map((k) => k.trim().toLowerCase()).filter(Boolean),
+        bot_voice_replies: voiceReplies,
       });
       setNotice('Opt-out keywords saved.');
     } catch (err: any) {
@@ -1032,6 +1035,21 @@ export default function Assistant() {
               Comma-separated. A reply matching one of these exactly stops automated messages and cancels pending follow-ups. Replying START re-subscribes the lead.
             </p>
           </div>
+          <label className="flex items-start gap-2.5 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={voiceReplies}
+              disabled={!canEdit}
+              onChange={(e) => setVoiceReplies(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
+            />
+            <span>
+              <span className="block font-medium text-gray-900">Reply with voice notes</span>
+              <span className="mt-0.5 block text-xs text-gray-500">
+                When a customer sends a voice message, answer back with a spoken voice note instead of text (uses your AI provider's speech or the platform free voice). Falls back to text automatically.
+              </span>
+            </span>
+          </label>
           {canEdit && (
             <button type="submit" disabled={Boolean(busy)} className={secondaryButton}>
               <Save size={15} className="shrink-0" />

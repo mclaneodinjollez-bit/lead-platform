@@ -8,6 +8,9 @@ import {
 import { getTenantSettings } from './tenant-settings';
 import { sendRequirementsToLead, logOutboundMessage } from './delivery';
 import { getAIResponse, extractLeadFields, effectiveAiConfig } from './ai';
+import { downloadInboundMedia, understandMedia, generateSpeech } from './media-understanding';
+import { signFileUrl } from '../utils/file-links';
+import config from '../config';
 import { scheduleLeadFollowUps } from './followup';
 import { renderTemplate } from '../utils/templates';
 import {
@@ -210,19 +213,60 @@ function extractInbound(msg: any) {
 
   const image = m.imageMessage;
   const doc = m.documentMessage;
+  const audio = m.audioMessage;
+  const video = m.videoMessage;
   let messageType = 'text';
   let mediaMimeType: string | null = null;
   let mediaFilename: string | null = null;
+  let media: { url: string | null; id: string | null; mimetype: string | null; fileName: string | null; base64: string | null } | null = null;
+
+  const base64Payload = typeof (msg as any)?.messageBase64 === 'string' ? (msg as any).messageBase64 : null;
 
   if (image) {
     messageType = 'image';
     mediaMimeType = image.mimetype || null;
+    media = {
+      url: image.url || null,
+      id: image.id || null,
+      mimetype: mediaMimeType,
+      fileName: image.fileName || null,
+      base64: typeof image.base64 === 'string' ? image.base64 : base64Payload,
+    };
     if (!text) text = image.caption || '';
   } else if (doc) {
     messageType = 'document';
     mediaMimeType = doc.mimetype || null;
     mediaFilename = doc.fileName || doc.title || null;
+    media = {
+      url: doc.url || null,
+      id: doc.id || null,
+      mimetype: mediaMimeType,
+      fileName: mediaFilename,
+      base64: typeof doc.base64 === 'string' ? doc.base64 : base64Payload,
+    };
     if (!text) text = doc.caption || '';
+  } else if (audio) {
+    messageType = 'audio';
+    mediaMimeType = audio.mimetype || null;
+    media = {
+      url: audio.url || null,
+      id: audio.id || null,
+      mimetype: mediaMimeType,
+      fileName: audio.fileName || null,
+      base64: typeof audio.base64 === 'string' ? audio.base64 : base64Payload,
+    };
+  } else if (video) {
+    messageType = 'video';
+    mediaMimeType = video.mimetype || null;
+    mediaFilename = video.fileName || null;
+    media = {
+      url: video.url || null,
+      id: video.id || null,
+      mimetype: mediaMimeType,
+      fileName: mediaFilename,
+      base64: typeof video.base64 === 'string' ? video.base64 : base64Payload,
+    };
+    if (!text) text = video.caption || '';
   }
 
   text = String(text || '').trim();
@@ -230,7 +274,11 @@ function extractInbound(msg: any) {
     ? '[Image]'
     : messageType === 'document'
       ? `[Document${mediaFilename ? `: ${mediaFilename}` : ''}]`
-      : '';
+      : messageType === 'audio'
+        ? '[Voice message]'
+        : messageType === 'video'
+          ? '[Video]'
+          : '';
 
   return {
     remoteJid,
@@ -243,6 +291,7 @@ function extractInbound(msg: any) {
     messageType,
     mediaMimeType,
     mediaFilename,
+    media,
   };
 }
 
@@ -274,6 +323,17 @@ function normalizeMetaWebhook(payload: any): any[] {
                   fileName: m.document.filename || null,
                   title: m.document.filename || null,
                   id: m.document.id || null,
+                }
+              : undefined,
+            audioMessage: m.audio
+              ? { mimetype: m.audio.mime_type || null, id: m.audio.id || null, seconds: m.audio.seconds || null }
+              : undefined,
+            videoMessage: m.video
+              ? {
+                  caption: m.video.caption || '',
+                  mimetype: m.video.mime_type || null,
+                  fileName: m.video.filename || null,
+                  id: m.video.id || null,
                 }
               : undefined,
           },
@@ -426,6 +486,64 @@ async function processOneMessage(tenantId: string, msg: any): Promise<void> {
 
   const settings = (await getTenantSettings(tenantId)) || {};
   const service = await getWhatsAppService(tenantId);
+
+  // Understand inbound media (voice transcription, image description,
+  // document text) before opt-out/bot logic so it flows through normally.
+  if (inbound.media) {
+    try {
+      const downloaded = await downloadInboundMedia(settings, inbound.media);
+      if (downloaded) {
+        const blobRes = await pool.query(
+          `INSERT INTO file_blobs (tenant_id, name, mime_type, file_size, data)
+           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          [tenantId, downloaded.fileName, downloaded.mimeType, downloaded.buffer.length, downloaded.buffer]
+        );
+        const mediaUrl = `/api/files/${blobRes.rows[0].id}`;
+        if (inbound.messageId) {
+          await pool
+            .query('UPDATE messages SET media_url = $1 WHERE tenant_id = $2 AND whatsapp_message_id = $3', [
+              mediaUrl,
+              tenantId,
+              inbound.messageId,
+            ])
+            .catch(() => {});
+        }
+
+        const kind = (['audio', 'image', 'document', 'video'].includes(inbound.messageType)
+          ? inbound.messageType
+          : 'other') as 'audio' | 'image' | 'document' | 'video' | 'other';
+        const understood = await understandMedia(
+          { buffer: downloaded.buffer, mimeType: downloaded.mimeType, fileName: downloaded.fileName, kind },
+          settings
+        );
+        if (understood) {
+          const caption = inbound.text && inbound.text !== understood ? inbound.text : '';
+          if (inbound.messageType === 'audio') {
+            inbound.text = understood;
+            inbound.displayText = `[Voice message] ${understood}`.slice(0, 600);
+          } else if (inbound.messageType === 'image') {
+            inbound.text = `[Image]\n${understood}${caption ? `\n${caption}` : ''}`;
+            inbound.displayText = caption || '[Image]';
+          } else if (inbound.messageType === 'document') {
+            inbound.text = `[Document: ${downloaded.fileName}]\n${understood}${caption ? `\n${caption}` : ''}`;
+            inbound.displayText = caption || `[Document: ${downloaded.fileName}]`;
+          }
+          if (inbound.messageId) {
+            await pool
+              .query('UPDATE messages SET content = $1 WHERE tenant_id = $2 AND whatsapp_message_id = $3', [
+                inbound.displayText,
+                tenantId,
+                inbound.messageId,
+              ])
+              .catch(() => {});
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Inbound media handling failed:', err);
+    }
+  }
+
   const keywordText = normalizeKeywordText(inbound.text);
 
   // Resubscribe command (we promise "Reply START" in the opt-out message).
@@ -724,7 +842,7 @@ async function processLeadMessage(
         settings,
         extraInstruction: `The lead just provided their ${savedDefs.map((d) => d.label.toLowerCase()).join(', ')}. Briefly acknowledge it naturally, then ask this next question: ${next.prompt} Ask only that one question.`,
       });
-      await sendBotReply(tenantId, service, lead, conv, answer, 'ai');
+      await sendAiReply(answer);
       return;
     }
     const def = savedDefs[savedDefs.length - 1];
@@ -742,6 +860,43 @@ async function processLeadMessage(
     ]);
     conv.status = 'human';
     await sendBotReply(tenantId, service, lead, conv, message);
+  };
+
+  // AI answers to voice notes can be spoken back as a voice note when the
+  // workspace enables voice replies; any failure falls back to text.
+  const sendAiReply = async (answer: string) => {
+    if (inbound.messageType === 'audio' && settings?.bot_voice_replies && service) {
+      try {
+        const speech = await generateSpeech(answer, settings);
+        if (speech) {
+          const blobRes = await pool.query(
+            `INSERT INTO file_blobs (tenant_id, name, mime_type, file_size, data)
+             VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+            [tenantId, speech.fileName, speech.mimeType, speech.buffer.length, speech.buffer]
+          );
+          const base = (config.baseUrl || '').replace(/\/$/, '');
+          if (!base) throw new Error('BASE_URL is not set');
+          const url = signFileUrl(`/api/files/${blobRes.rows[0].id}`, base, 3600);
+          const raw = await service.sendMedia(lead.phone, url, 'audio');
+          await logOutboundMessage({
+            tenantId,
+            conversationId: conv.id,
+            leadId: lead.id,
+            content: answer,
+            messageType: 'audio',
+            mediaUrl: url,
+            mediaFilename: speech.fileName,
+            mediaMimeType: speech.mimeType,
+            whatsappMessageId: extractMessageId(raw),
+            sentBy: 'ai',
+          });
+          return;
+        }
+      } catch (err) {
+        console.error('Voice reply failed, sending text instead:', err);
+      }
+    }
+    await sendBotReply(tenantId, service, lead, conv, answer, 'ai');
   };
 
   // Tenant automation rules: keyword -> canned reply, handoff, or send requirements.
@@ -858,7 +1013,7 @@ async function processLeadMessage(
           settings,
           extraInstruction: `The lead is still in onboarding and has not yet provided their ${label}. First briefly answer their question using the business information. Then gently ask them for their ${label} again. Do not save or assume their ${label}. Do not invent details.`,
         });
-        await sendBotReply(tenantId, service, lead, conv, answer, 'ai');
+        await sendAiReply(answer);
       } else {
         await sendBotReply(
           tenantId,
@@ -910,7 +1065,11 @@ async function processLeadMessage(
     userMessage,
     settings,
   });
-  await sendBotReply(tenantId, service, lead, conv, answer, aiReady ? 'ai' : 'bot');
+  if (aiReady) {
+    await sendAiReply(answer);
+  } else {
+    await sendBotReply(tenantId, service, lead, conv, answer, 'bot');
+  }
 }
 
 // Kept for backwards compatibility with any external import.

@@ -7,6 +7,8 @@ import auditLog from '../utils/audit';
 import { isUuid, parseBody } from '../utils/validation';
 import { uploadError } from '../utils/files';
 import { signFilePath } from '../utils/file-links';
+import { getTenantSettings } from '../services/tenant-settings';
+import { understandMedia, type MediaKind } from '../services/media-understanding';
 
 const router = Router();
 router.use(authenticate);
@@ -76,9 +78,6 @@ router.post('/upload', requireRole('admin', 'sales_manager'), requireActiveSubsc
     const title = String(req.body?.title || '').trim().slice(0, 150) || req.file.originalname.replace(/\.[^.]+$/, '').slice(0, 150);
     const category = String(req.body?.category || '').trim().slice(0, 50) || null;
     const notes = String(req.body?.content || '').trim().slice(0, 5000);
-    const content =
-      notes ||
-      `Uploaded ${req.file.mimetype || 'file'} named "${req.file.originalname}". The assistant may reference this file when relevant.`;
     const isActive = String(req.body?.is_active || 'true') !== 'false';
 
     const blob = await pool.query(
@@ -86,6 +85,33 @@ router.post('/upload', requireRole('admin', 'sales_manager'), requireActiveSubsc
        VALUES ($1, $2, $3, $4, $5) RETURNING id`,
       [tenantId, req.file.originalname, req.file.mimetype, req.file.size, req.file.buffer]
     );
+
+    // Extract the file's content so the assistant can answer from it:
+    // PDF/DOCX/text parsed locally, audio transcribed, images described.
+    let extracted: string | null = null;
+    try {
+      const mime = String(req.file.mimetype || '');
+      const kind: MediaKind = mime.startsWith('image/')
+        ? 'image'
+        : mime.startsWith('audio/')
+          ? 'audio'
+          : mime === 'application/pdf' || mime.startsWith('text/') || mime.includes('wordprocessingml')
+            ? 'document'
+            : 'other';
+      if (kind !== 'other') {
+        const settings = (await getTenantSettings(tenantId)) || {};
+        extracted = await understandMedia(
+          { buffer: req.file.buffer, mimeType: mime, fileName: req.file.originalname, kind },
+          settings
+        );
+      }
+    } catch (err) {
+      console.error('Knowledge file extraction failed:', err);
+    }
+
+    const content =
+      [notes, extracted].filter(Boolean).join('\n\n').slice(0, 20000) ||
+      `Uploaded ${req.file.mimetype || 'file'} named "${req.file.originalname}". The assistant may reference this file when relevant.`;
 
     const result = await pool.query(
       `INSERT INTO knowledge_items (tenant_id, title, category, content, is_active, kind, file_id, file_name, mime_type)

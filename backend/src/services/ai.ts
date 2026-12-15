@@ -111,8 +111,8 @@ async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: str
       item.kind === 'file'
         ? ` (file: ${String(item.file_name || 'uploaded file')}, type: ${String(item.mime_type || 'file')})`
         : '';
-    const line = `- ${item.category ? `[${item.category}] ` : ''}${item.title}${fileNote}: ${String(item.content || '').slice(0, 1200)}`;
-    if (usedChars + line.length > 7000) break;
+    const line = `- ${item.category ? `[${item.category}] ` : ''}${item.title}${fileNote}: ${String(item.content || '').slice(0, 2000)}`;
+    if (usedChars + line.length > 9000) break;
     usedChars += line.length;
     knowledgeLines.push(line);
   }

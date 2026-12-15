@@ -131,6 +131,7 @@ const configSchema = z.object({
   bot_services: z.string().trim().max(3000).optional(),
   bot_mode: z.enum(['guided', 'conversational']).optional(),
   bot_extract_enabled: z.boolean().optional(),
+  bot_voice_replies: z.boolean().optional(),
   bot_handoff_keywords: z.array(z.string().trim().min(1).max(50)).max(30).optional(),
   bot_rules: z
     .array(
@@ -205,7 +206,7 @@ router.put('/config', requireRole('admin'), async (req: AuthRequest, res) => {
       'sms_enabled', 'ai_provider', 'ai_api_url', 'ai_api_key', 'ai_model',
       'ai_system_prompt', 'ai_knowledge_base_id', 'ai_temperature', 'ai_max_tokens', 'followup_rules',
       'bot_assistant_name', 'bot_tone', 'bot_language', 'bot_about', 'bot_services', 'bot_mode',
-      'bot_extract_enabled', 'bot_handoff_keywords', 'bot_rules', 'bot_collect_fields',
+      'bot_extract_enabled', 'bot_voice_replies', 'bot_handoff_keywords', 'bot_rules', 'bot_collect_fields',
       'business_hours', 'welcome_message', 'optout_keywords',
     ];
 
