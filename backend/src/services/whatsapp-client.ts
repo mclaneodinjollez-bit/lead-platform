@@ -104,6 +104,33 @@ export class WhatsAppService {
     return res.data;
   }
 
+  // Best-effort "typing..." presence so customers see activity while the
+  // assistant thinks. Never throws; failures are ignored.
+  async sendTypingIndicator(to: string): Promise<any> {
+    try {
+      if (this.isMeta) {
+        if (!this.phoneNumberId || !this.accessToken) return null;
+        const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${this.phoneNumberId}/messages`;
+        const res = await axios.post(
+          url,
+          { messaging_product: 'whatsapp', recipient_type: 'individual', status: 'typing', to: toMetaNumber(to) },
+          { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.accessToken}` }, timeout: 5000 }
+        );
+        return res.data;
+      }
+      if (!this.apiUrl || !this.apiKey || !this.instanceName) return null;
+      const url = `${this.apiUrl}/sendPresence/${encodeURIComponent(this.instanceName)}`;
+      const res = await axios.post(
+        url,
+        { number: normalizePhone(to), presence: 'composing', delay: 5000 },
+        { headers: this.headers(), timeout: 5000 }
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
+  }
+
   // Send text message
   async sendText(to: string, text: string): Promise<any> {
     try {

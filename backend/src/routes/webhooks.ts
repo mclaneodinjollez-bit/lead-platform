@@ -125,11 +125,22 @@ router.post('/whatsapp/:tenantId?', async (req: Request, res: Response) => {
       }
     }
 
-    // Process before answering. On serverless hosts the function stops when the
-    // response is sent, so background work started here would be lost.
-    await handleIncomingMessage(resolvedTenantId, payload).catch((err) => {
+    // Acknowledge immediately and process in the background where the host
+    // supports it (Vercel waitUntil keeps the function alive until done),
+    // so providers never wait on AI generation. Falls back to awaiting the
+    // work inline where waitUntil is unavailable (local dev).
+    const work = handleIncomingMessage(resolvedTenantId, payload).catch((err) => {
       console.error('Webhook processing error:', err);
     });
+    let scheduled = false;
+    try {
+      const vf: any = await import('@vercel/functions');
+      if (vf && typeof vf.waitUntil === 'function') {
+        vf.waitUntil(work);
+        scheduled = true;
+      }
+    } catch {}
+    if (!scheduled) await work;
 
     res.status(200).json({ status: 'received' });
   } catch (err: any) {

@@ -168,6 +168,29 @@ function looksLikeQuestion(text: string): boolean {
   return /^(what|how|when|where|why|who|which|can|could|do|does|did|is|are|am|will|would|should|may|might|have|has|tell me|i want to know|i need to know|please tell)\b/.test(t);
 }
 
+// Extraction costs a full AI round-trip, so only run it when the message
+// plausibly carries several details at once. Simple one-field answers
+// (a name, an email, a place) take the instant deterministic path instead.
+export function shouldRunExtraction(text: string): boolean {
+  const t = String(text || '').trim();
+  if (t.length < 12) return false;
+  const words = t.split(/\s+/).filter(Boolean);
+  const wc = words.length;
+
+  if (/\b(change|correct|update|instead|switch|new email|now i)\b/i.test(t) && t.length >= 20) return true;
+
+  const hasEmail = /[^\s@]+@[^\s@]+\.[^\s@]{2,}/.test(t);
+  if (hasEmail && (wc > 3 || /[,;]/.test(t))) return true;
+
+  if (/\b(i am|i'm|im|my name is|this is)\b/i.test(t) && wc >= 4) return true;
+
+  if (/[,;]/.test(t) && wc >= 5) return true;
+
+  if (wc >= 8) return true;
+
+  return false;
+}
+
 function extractInbound(msg: any) {
   const remoteJid = String(msg?.key?.remoteJid || msg?.from || '');
   const fromMe = Boolean(msg?.key?.fromMe);
@@ -667,6 +690,11 @@ async function processLeadMessage(
   const aiReady = Boolean(effectiveAiConfig(settings));
   const extractEnabled = settings?.bot_extract_enabled !== false && aiReady;
 
+  // Show "typing..." immediately so the customer sees activity while we work.
+  if (service && text && !isGreeting(text)) {
+    void service.sendTypingIndicator(lead.phone).catch(() => {});
+  }
+
   const qualifyAndSend = async (message: string) => {
     await pool.query(
       "UPDATE leads SET status = 'qualified', last_activity_at = NOW() WHERE id = $1 AND tenant_id = $2 AND status IN ('new', 'contacted', 'info_collected')",
@@ -798,7 +826,7 @@ async function processLeadMessage(
     // Field extraction: one free-text message can provide several details at once
     // ("I'm Jane, email x@y.com, interested in loans"). Valid values are saved
     // immediately; questions still get an AI answer below with the updated field.
-    if (extractEnabled) {
+    if (extractEnabled && shouldRunExtraction(text)) {
       const extracted = await extractLeadFields({ settings, userMessage: text, fields: defs });
       const saved: CollectFieldDef[] = [];
       for (const def of defs) {
@@ -863,7 +891,7 @@ async function processLeadMessage(
 
   // Already qualified / in follow-up: keep lead details current when the lead
   // corrects or adds information, then use the AI assistant with memory.
-  if (extractEnabled && text) {
+  if (extractEnabled && text && shouldRunExtraction(text)) {
     const defs = collectDefs(settings);
     const extracted = await extractLeadFields({ settings, userMessage: text, fields: defs });
     for (const def of defs) {

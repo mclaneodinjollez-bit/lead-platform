@@ -12,6 +12,7 @@
     "seed": "tsx src/db/seed.ts"
   },
   "dependencies": {
+    "@vercel/functions": "^4.0.1",
     "axios": "^1.22.0",
     "bcryptjs": "^2.4.3",
     "bullmq": "^5.0.0",

@@ -29,24 +29,29 @@ function historyRole(direction: string): 'user' | 'assistant' {
   return direction === 'inbound' ? 'user' : 'assistant';
 }
 
-async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: string; history: { role: 'user' | 'assistant'; content: string }[] }> {
-  const { tenantId, lead, conversationId, settings } = opts;
+// Business facts change rarely; cache them briefly so back-to-back messages
+// in a warm serverless instance skip three DB round-trips. Lead profile and
+// conversation history are always read fresh (they change every message).
+interface ContextPartsCacheEntry {
+  at: number;
+  tenant: any;
+  requirements: any[];
+  knowledge: any[];
+}
+const contextPartsCache = new Map<string, ContextPartsCacheEntry>();
+const CONTEXT_TTL_MS = 60_000;
 
-  const [tenantRes, reqRes, historyRes, knowledgeRes] = await Promise.all([
+async function getContextParts(tenantId: string): Promise<Omit<ContextPartsCacheEntry, 'at'>> {
+  const hit = contextPartsCache.get(tenantId);
+  if (hit && Date.now() - hit.at < CONTEXT_TTL_MS) return hit;
+
+  const [tenantRes, reqRes, knowledgeRes] = await Promise.all([
     pool.query('SELECT name, website_url, industry FROM tenants WHERE id = $1', [tenantId]),
     pool.query(
       `SELECT title, description, external_link FROM requirements
        WHERE tenant_id = $1 AND is_active = true ORDER BY sort_order, created_at LIMIT 20`,
       [tenantId]
     ),
-    conversationId
-      ? pool.query(
-          `SELECT direction, content, message_type FROM messages
-           WHERE conversation_id = $1 AND tenant_id = $2
-           ORDER BY created_at DESC, id DESC LIMIT 20`,
-          [conversationId, tenantId]
-        )
-      : Promise.resolve({ rows: [] as any[] }),
     // Approved knowledge entered by the business. Tolerate a missing table
     // so the bot still works before the migration has run.
     pool
@@ -58,8 +63,31 @@ async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: str
       .catch(() => ({ rows: [] as any[] })),
   ]);
 
-  const tenant = tenantRes.rows[0] || {};
-  const requirements = reqRes.rows
+  const entry: ContextPartsCacheEntry = {
+    at: Date.now(),
+    tenant: tenantRes.rows[0] || {},
+    requirements: reqRes.rows,
+    knowledge: knowledgeRes.rows,
+  };
+  contextPartsCache.set(tenantId, entry);
+  return entry;
+}
+
+async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: string; history: { role: 'user' | 'assistant'; content: string }[] }> {
+  const { tenantId, lead, conversationId, settings } = opts;
+
+  const parts = await getContextParts(tenantId);
+  const historyRes = conversationId
+    ? await pool.query(
+        `SELECT direction, content, message_type FROM messages
+         WHERE conversation_id = $1 AND tenant_id = $2
+         ORDER BY created_at DESC, id DESC LIMIT 20`,
+        [conversationId, tenantId]
+      )
+    : { rows: [] as any[] };
+
+  const tenant = parts.tenant;
+  const requirements = parts.requirements
     .map((r: any) => {
       const link = r.external_link ? ` (link: ${r.external_link})` : '';
       return `- ${r.title}${r.description ? `: ${r.description}` : ''}${link}`;
@@ -78,7 +106,7 @@ async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: str
   let knowledgeBlock = '';
   let usedChars = 0;
   const knowledgeLines: string[] = [];
-  for (const item of knowledgeRes.rows as any[]) {
+  for (const item of parts.knowledge as any[]) {
     const fileNote =
       item.kind === 'file'
         ? ` (file: ${String(item.file_name || 'uploaded file')}, type: ${String(item.mime_type || 'file')})`
@@ -310,7 +338,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
       const client = new OpenAI({
         apiKey: candidate.apiKey,
         baseURL: candidate.baseUrl || undefined,
-        timeout: 12000,
+        timeout: candidate.provider === 'ollama' || candidate.provider === 'lmstudio' ? 20000 : 8000,
         maxRetries: 0,
       });
       const result = await client.chat.completions.create({
@@ -447,13 +475,13 @@ export async function extractLeadFields(opts: {
     const client = new OpenAI({
       apiKey: effective.apiKey,
       baseURL: effective.baseUrl || undefined,
-      timeout: 15000,
+      timeout: effective.provider === 'ollama' || effective.provider === 'lmstudio' ? 20000 : 8000,
       maxRetries: 0,
     });
     const result = await client.chat.completions.create({
       model: effective.model,
       temperature: 0,
-      max_tokens: 300,
+      max_tokens: 150,
       messages: [
         {
           role: 'system',

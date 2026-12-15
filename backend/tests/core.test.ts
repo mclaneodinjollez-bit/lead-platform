@@ -5,7 +5,7 @@ import config from '../src/config';
 import { normalizePhone, toE164 } from '../src/utils/phone';
 import { renderTemplate } from '../src/utils/templates';
 import { defaultTemplateFor, buildFollowUpMessage, normalizeFollowUpRules } from '../src/services/followup';
-import { matchesProduct, isMetaWebhook } from '../src/services/whatsapp';
+import { matchesProduct, isMetaWebhook, shouldRunExtraction } from '../src/services/whatsapp';
 import { signFilePath, signFileUrl, verifyFilePath } from '../src/utils/file-links';
 import { parseBody, httpUrlSchema, isUuid } from '../src/utils/validation';
 import { uploadError } from '../src/utils/files';
@@ -595,4 +595,21 @@ test('AI fallback chain switches providers and models in order without losing ca
   assert.equal(withOllamaTail[withOllamaTail.length - 1].model, 'qwen3:8b');
   const ollamaOnly = aiProviderChain({}, { ollamaUrl: 'http://vps.local:11434/v1', ollamaModel: 'lfm2.5:8b' });
   assert.deepEqual(ollamaOnly.map((c) => `${c.provider}/${c.model}`), ['ollama/lfm2.5:8b']);
+});
+
+test('extraction only runs for multi-detail messages, keeping simple replies instant', () => {
+  // Simple single-field answers skip the AI extraction round-trip.
+  assert.equal(shouldRunExtraction('Jane Doe'), false);
+  assert.equal(shouldRunExtraction('jane@example.com'), false);
+  assert.equal(shouldRunExtraction('Kampala'), false);
+  assert.equal(shouldRunExtraction('solar panels'), false);
+  assert.equal(shouldRunExtraction('hello'), false);
+  assert.equal(shouldRunExtraction(''), false);
+
+  // Multi-detail messages still get extracted.
+  assert.equal(shouldRunExtraction("I'm Jane Doe, email jane@example.com, I want a loan"), true);
+  assert.equal(shouldRunExtraction('My email is jane@example.com and I live in Kampala'), true);
+  assert.equal(shouldRunExtraction('Please change my email to jane.new@example.com'), true);
+  assert.equal(shouldRunExtraction('Actually, I am now interested in car insurance instead'), true);
+  assert.equal(shouldRunExtraction('I live in Kampala, and I am looking for a business loan this month'), true);
 });
