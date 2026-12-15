@@ -284,11 +284,12 @@ router.get('/readiness', requireRole('admin'), async (_req: AuthRequest, res) =>
     stripePayments: Boolean(config.stripeSecretKey),
     stripeWebhook: Boolean(config.stripeWebhookSecret),
     platformSmtp: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD),
-    freeAi: anyPlatformFreeKey({
-      groqApiKey: config.groqApiKey,
-      openRouterApiKey: config.openRouterApiKey,
-      geminiApiKey: config.geminiApiKey,
-    }),
+    freeAi:
+      anyPlatformFreeKey({
+        groqApiKey: config.groqApiKey,
+        openRouterApiKey: config.openRouterApiKey,
+        geminiApiKey: config.geminiApiKey,
+      }) || Boolean(config.platformOllamaUrl),
     publicBaseUrl: Boolean(config.baseUrl),
     managedEvolution: Boolean(config.evolutionUrl && config.evolutionApiKey),
   });

@@ -588,4 +588,11 @@ test('AI fallback chain switches providers and models in order without losing ca
   const local = aiProviderChain({ ai_provider: 'ollama' }, { groqApiKey: 'g' });
   assert.equal(local[0].provider, 'ollama');
   assert.equal(local[0].model, 'qwen3:8b');
+
+  // Platform Ollama endpoint is the final fallback after hosted free tiers.
+  const withOllamaTail = aiProviderChain({}, { groqApiKey: 'g', ollamaUrl: 'https://ollama.example.com/v1' });
+  assert.equal(withOllamaTail[withOllamaTail.length - 1].provider, 'ollama');
+  assert.equal(withOllamaTail[withOllamaTail.length - 1].model, 'qwen3:8b');
+  const ollamaOnly = aiProviderChain({}, { ollamaUrl: 'http://vps.local:11434/v1', ollamaModel: 'lfm2.5:8b' });
+  assert.deepEqual(ollamaOnly.map((c) => `${c.provider}/${c.model}`), ['ollama/lfm2.5:8b']);
 });

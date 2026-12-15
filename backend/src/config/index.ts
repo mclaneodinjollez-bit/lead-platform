@@ -59,6 +59,9 @@ export const config = {
   geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '',
   aiFreeProvider: process.env.AI_FREE_PROVIDER || '',
   aiFreeModel: process.env.AI_FREE_MODEL || '',
+  // Self-hosted Ollama (VPS/tunnel) as the final free fallback in the chain.
+  platformOllamaUrl: process.env.PLATFORM_OLLAMA_URL || '',
+  platformOllamaModel: process.env.PLATFORM_OLLAMA_MODEL || 'qwen3:8b',
 };
 
 export default config;

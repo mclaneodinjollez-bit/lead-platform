@@ -119,6 +119,10 @@ export interface PlatformAiEnv {
   geminiApiKey?: string;
   preferred?: string;
   modelOverride?: string;
+  // Self-hosted Ollama endpoint (VPS or tunnelled machine) used as the final
+  // free fallback after hosted providers. Full OpenAI-compatible base URL.
+  ollamaUrl?: string;
+  ollamaModel?: string;
 }
 
 export interface PlatformFreeConfig {

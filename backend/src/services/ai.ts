@@ -186,6 +186,8 @@ function platformEnvFromConfig(): PlatformAiEnv {
     geminiApiKey: config.geminiApiKey,
     preferred: config.aiFreeProvider,
     modelOverride: config.aiFreeModel,
+    ollamaUrl: config.platformOllamaUrl,
+    ollamaModel: config.platformOllamaModel,
   };
 }
 
@@ -233,6 +235,19 @@ export function aiProviderChain(settings: any, platformEnv: PlatformAiEnv = plat
       apiKey: free.apiKey,
       baseUrl: free.baseUrl,
       model: provider === free.provider && tenantModel ? tenantModel : free.model,
+    });
+  }
+
+  // Final free fallback: a self-hosted Ollama endpoint (VPS or tunnelled
+  // machine) configured by the platform owner. Truly free at the margin,
+  // slower and smaller than hosted models, hence last in the chain.
+  const ollamaUrl = String(platformEnv.ollamaUrl || '').trim().replace(/\/$/, '');
+  if (ollamaUrl) {
+    push({
+      provider: 'ollama',
+      apiKey: 'ollama',
+      baseUrl: ollamaUrl,
+      model: String(platformEnv.ollamaModel || '').trim() || 'qwen3:8b',
     });
   }
 
