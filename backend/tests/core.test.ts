@@ -18,6 +18,17 @@ import {
   extractMessageId,
 } from '../src/services/whatsapp-client';
 import { buildOAuthUrl, decodeJwtEmail, getEmailOAuthConfig, oauthRedirectUri } from '../src/services/email-oauth';
+import {
+  normalizeCollectFields,
+  normalizeBotRules,
+  normalizeHandoffKeywords,
+  collectFieldsFor,
+  slugifyFieldKey,
+  toneInstruction,
+  buildAssistantInstructions,
+  DEFAULT_COLLECT_FIELDS,
+} from '../src/utils/bot-config';
+import { parseExtractionJson } from '../src/services/ai';
 import { z } from 'zod';
 
 test('phone numbers are normalized to digits only', () => {
@@ -274,4 +285,88 @@ test('email OAuth URLs and ID token email lookup are built safely', () => {
   assert.equal(decodeJwtEmail('not-a-token'), '');
   assert.equal(decodeJwtEmail('header.!!!.sig'), '');
   assert.equal(decodeJwtEmail(undefined), '');
+});
+
+test('collect fields are normalized with defaults, slugs and dedupe', () => {
+  assert.deepEqual(normalizeCollectFields(undefined), DEFAULT_COLLECT_FIELDS);
+  assert.deepEqual(normalizeCollectFields('nope'), DEFAULT_COLLECT_FIELDS);
+  assert.deepEqual(normalizeCollectFields([]), DEFAULT_COLLECT_FIELDS);
+
+  const custom = [
+    { key: 'email', label: 'Work email', prompt: 'Work email?', enabled: true },
+    { key: 'garbage', label: 'Company Name', prompt: '', enabled: false },
+    { key: 'custom_company_name', label: 'Duplicate', prompt: 'Dup?', enabled: true },
+    { key: 'full_name', label: 'Full name', prompt: 'Name?', enabled: true },
+    { key: 'full_name', label: 'Again', prompt: 'Dup2?', enabled: true },
+    null,
+    { key: '', label: '', prompt: '', enabled: true },
+  ];
+  const normalized = normalizeCollectFields(custom);
+  assert.deepEqual(normalized.map((f) => f.key), ['email', 'custom_company_name', 'full_name']);
+  assert.equal(normalized[1].enabled, false);
+  assert.match(normalized[1].prompt, /company name/i);
+  assert.equal(normalized[0].label, 'Work email');
+
+  assert.equal(slugifyFieldKey('  Loan Amount ($) '), 'custom_loan_amount');
+
+  const fromSettings = collectFieldsFor({ bot_collect_fields: [{ key: 'location', label: 'Town', prompt: 'Town?', enabled: true }] });
+  assert.deepEqual(fromSettings.map((f) => f.key), ['location']);
+  assert.deepEqual(collectFieldsFor({}).map((f) => f.key), DEFAULT_COLLECT_FIELDS.map((f) => f.key));
+});
+
+test('bot rules and handoff keywords are normalized safely', () => {
+  const rules = normalizeBotRules([
+    { keyword: ' PRICE ', response: 'Our prices…', action: 'handoff', enabled: true },
+    { keyword: '', response: 'x', action: 'none' },
+    { keyword: 'docs', response: '', action: 'bogus' },
+    'junk',
+    { keyword: 'x'.repeat(200), response: 'y'.repeat(2000), action: 'requirements', enabled: false },
+  ]);
+  assert.equal(rules.length, 3);
+  assert.deepEqual(rules[0], { keyword: 'price', response: 'Our prices…', action: 'handoff', enabled: true });
+  assert.equal(rules[1].action, 'none');
+  assert.equal(rules[2].keyword.length, 80);
+  assert.equal(rules[2].response.length, 1000);
+  assert.equal(rules[2].enabled, false);
+  assert.deepEqual(normalizeBotRules(undefined), []);
+
+  assert.deepEqual(normalizeHandoffKeywords(['Human', 'human', ' Agent ', '']), ['human', 'agent']);
+  assert.deepEqual(normalizeHandoffKeywords('Manager, manager'), ['manager']);
+  assert.deepEqual(normalizeHandoffKeywords(undefined), []);
+});
+
+test('assistant instructions carry name, tone, language and business info', () => {
+  assert.match(toneInstruction('playful'), /playful/i);
+  assert.match(toneInstruction('unknown'), /warm/i);
+
+  const instructions = buildAssistantInstructions(
+    {
+      bot_assistant_name: 'Sofia',
+      bot_tone: 'professional',
+      bot_language: 'auto',
+      bot_about: 'We sell solar kits.',
+      bot_services: 'Solar panels, batteries',
+    },
+    'Acme Solar'
+  );
+  assert.match(instructions, /Your name is Sofia/);
+  assert.match(instructions, /professional/i);
+  assert.match(instructions, /same language/i);
+  assert.match(instructions, /We sell solar kits/);
+  assert.match(instructions, /Solar panels, batteries/);
+  assert.match(instructions, /Never invent prices/i);
+
+  const explicit = buildAssistantInstructions({ bot_language: 'Swahili' }, 'Acme');
+  assert.match(explicit, /Always reply in Swahili/);
+});
+
+test('extraction JSON parsing tolerates fences and prose', () => {
+  assert.deepEqual(parseExtractionJson('{"email":"a@b.com","full_name":null}'), { email: 'a@b.com', full_name: null });
+  assert.deepEqual(parseExtractionJson('```json\n{"location":"Kampala"}\n```'), { location: 'Kampala' });
+  assert.deepEqual(parseExtractionJson('Here is the result: {"product_interest":"loan"} done'), { product_interest: 'loan' });
+  assert.equal(parseExtractionJson('no json here'), null);
+  assert.equal(parseExtractionJson(''), null);
+  assert.equal(parseExtractionJson(undefined), null);
+  assert.equal(parseExtractionJson('[1,2]'), null);
+  assert.equal(parseExtractionJson('{broken'), null);
 });

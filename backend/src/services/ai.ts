@@ -1,5 +1,6 @@
 import axios from 'axios';
 import pool from '../db/connection';
+import { buildAssistantInstructions, type CollectFieldDef } from '../utils/bot-config';
 
 const DEFAULT_SYSTEM_PROMPT = `You are a friendly, professional sales assistant chatting on WhatsApp.
 Help prospects learn about our products and services, answer their questions using the business information and conversation history provided, and guide them to the next step.
@@ -21,9 +22,9 @@ function historyRole(direction: string): 'user' | 'assistant' {
 }
 
 async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: string; history: { role: 'user' | 'assistant'; content: string }[] }> {
-  const { tenantId, lead, conversationId } = opts;
+  const { tenantId, lead, conversationId, settings } = opts;
 
-  const [tenantRes, reqRes, historyRes] = await Promise.all([
+  const [tenantRes, reqRes, historyRes, knowledgeRes] = await Promise.all([
     pool.query('SELECT name, website_url, industry FROM tenants WHERE id = $1', [tenantId]),
     pool.query(
       `SELECT title, description, external_link FROM requirements
@@ -38,6 +39,15 @@ async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: str
           [conversationId, tenantId]
         )
       : Promise.resolve({ rows: [] as any[] }),
+    // Approved knowledge entered by the business. Tolerate a missing table
+    // so the bot still works before the migration has run.
+    pool
+      .query(
+        `SELECT title, category, content FROM knowledge_items
+         WHERE tenant_id = $1 AND is_active = true ORDER BY sort_order, created_at LIMIT 30`,
+        [tenantId]
+      )
+      .catch(() => ({ rows: [] as any[] })),
   ]);
 
   const tenant = tenantRes.rows[0] || {};
@@ -48,11 +58,42 @@ async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: str
     })
     .join('\n');
 
+  const customData =
+    lead.custom_data && typeof lead.custom_data === 'object'
+      ? Object.entries(lead.custom_data)
+          .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
+          .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v).slice(0, 200)}`)
+          .join(', ')
+      : '';
+
+  // Cap total knowledge size so a large knowledge base cannot blow the prompt.
+  let knowledgeBlock = '';
+  let usedChars = 0;
+  const knowledgeLines: string[] = [];
+  for (const item of knowledgeRes.rows as any[]) {
+    const line = `- ${item.category ? `[${item.category}] ` : ''}${item.title}: ${String(item.content || '').slice(0, 1200)}`;
+    if (usedChars + line.length > 7000) break;
+    usedChars += line.length;
+    knowledgeLines.push(line);
+  }
+  if (knowledgeLines.length > 0) {
+    knowledgeBlock = `Approved business knowledge (use these facts; do not contradict them):\n${knowledgeLines.join('\n')}`;
+  }
+
+  const businessHours = settings?.business_hours
+    ? `Business hours: ${JSON.stringify(settings.business_hours).slice(0, 400)}`
+    : '';
+
   const context = [
+    buildAssistantInstructions(settings, tenant.name),
     `Business: ${tenant.name || 'Our Business'}${tenant.industry ? ` (${tenant.industry})` : ''}${tenant.website_url ? ` - ${tenant.website_url}` : ''}`,
-    `Lead profile: Name: ${lead.full_name || 'Not provided yet'}, Email: ${lead.email || 'Not provided yet'}, Location: ${lead.location || 'Not provided yet'}, Product interest: ${lead.product_interest || 'Not specified yet'}`,
+    `Lead profile: Name: ${lead.full_name || 'Not provided yet'}, Email: ${lead.email || 'Not provided yet'}, Location: ${lead.location || 'Not provided yet'}, Product interest: ${lead.product_interest || 'Not specified yet'}${customData ? `, ${customData}` : ''}`,
     requirements ? `Available requirements/documents you can tell the lead about:\n${requirements}` : 'No requirements/documents are configured yet.',
-  ].join('\n');
+    knowledgeBlock,
+    businessHours,
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const history = (historyRes.rows as any[])
     .reverse()
@@ -123,7 +164,9 @@ async function askDify(
 // business/requirement information are included so replies keep context.
 export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   const { settings, userMessage, lead } = opts;
-  if (!settings?.ai_api_key) {
+  const provider = settings?.ai_provider || 'openai';
+  // Local Ollama usually runs without an API key; other providers need one.
+  if (!settings?.ai_api_key && provider !== 'ollama') {
     return 'Thank you for your message! A member of our team will get back to you shortly.';
   }
 
@@ -147,7 +190,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
 
     const OpenAI = (await import('openai')).default;
     const client = new OpenAI({
-      apiKey: settings.ai_api_key,
+      apiKey: settings.ai_api_key || 'ollama',
       baseURL: settings.ai_api_url || undefined,
       timeout: 15000,
       maxRetries: 0,
@@ -171,6 +214,87 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   } catch (err: any) {
     console.error('AI response error:', err?.response?.data?.message || err?.message || err);
     return fallback;
+  }
+}
+
+// Tolerant JSON-object parser for model output (handles code fences and prose).
+export function parseExtractionJson(text: any): Record<string, any> | null {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+const FIELD_DESCRIPTIONS: Record<string, string> = {
+  full_name: "the person's full name (e.g. from 'I'm Jane Doe')",
+  email: "the person's email address",
+  location: 'city and/or country where the person is',
+  product_interest: 'the product or service the person wants or asks about',
+};
+
+// Ask the model which of the wanted fields are present in one free-text message,
+// so a lead can give several details at once ("I'm Jane, I want a loan, email x@y.com").
+// Returns only validated string values keyed by field key. Empty object on any failure.
+export async function extractLeadFields(opts: {
+  settings: any;
+  userMessage: string;
+  fields: CollectFieldDef[];
+}): Promise<Record<string, string>> {
+  const { settings, userMessage, fields } = opts;
+  const provider = settings?.ai_provider || 'openai';
+  if (provider === 'dify') return {}; // Dify chat apps do not reliably return pure JSON here.
+  if (!settings?.ai_api_key && provider !== 'ollama') return {};
+  if (!userMessage?.trim() || fields.length === 0) return {};
+
+  try {
+    const fieldList = fields
+      .map((f) => `- ${f.key}: ${FIELD_DESCRIPTIONS[f.key] || f.label}`)
+      .join('\n');
+    const OpenAI = (await import('openai')).default;
+    const client = new OpenAI({
+      apiKey: settings.ai_api_key || 'ollama',
+      baseURL: settings.ai_api_url || undefined,
+      timeout: 15000,
+      maxRetries: 0,
+    });
+    const result = await client.chat.completions.create({
+      model: settings.ai_model || 'gpt-4o-mini',
+      temperature: 0,
+      max_tokens: 300,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You extract structured details from a chat message. Reply with ONLY a JSON object. ' +
+            'Use exactly the keys listed, with a string value when the message clearly provides that detail, otherwise null. ' +
+            'Never guess or invent values.',
+        },
+        {
+          role: 'user',
+          content: `Fields:\n${fieldList}\n\nMessage: ${userMessage.slice(0, 1000)}\n\nReturn JSON like {"full_name": "Jane Doe", "email": null}.`,
+        },
+      ],
+    });
+    const parsed = parseExtractionJson(result.choices?.[0]?.message?.content);
+    if (!parsed) return {};
+
+    const allowed = new Set(fields.map((f) => f.key));
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!allowed.has(key) || typeof value !== 'string') continue;
+      const cleaned = value.replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (cleaned && cleaned.toLowerCase() !== 'null') out[key] = cleaned;
+    }
+    return out;
+  } catch (err: any) {
+    console.error('Lead field extraction failed:', err?.message || err);
+    return {};
   }
 }
 

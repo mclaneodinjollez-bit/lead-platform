@@ -383,6 +383,33 @@ ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS email_oauth_refresh_token T
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS email_connected_at TIMESTAMPTZ;
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS email_connected_email VARCHAR(255);
 
+-- UPGRADE: Customizable AI assistant (Botpress-style per-business configuration).
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_assistant_name VARCHAR(100);
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_tone VARCHAR(30) DEFAULT 'friendly';
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_language VARCHAR(60) DEFAULT 'auto';
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_about TEXT;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_services TEXT;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_mode VARCHAR(20) DEFAULT 'guided';
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_extract_enabled BOOLEAN DEFAULT TRUE;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_handoff_keywords TEXT[] DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_rules JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS bot_collect_fields JSONB;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS custom_data JSONB DEFAULT '{}'::jsonb;
+
+-- Tenant knowledge base: approved facts the assistant may use (FAQs, policies, pricing notes).
+CREATE TABLE IF NOT EXISTS knowledge_items (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
+    title VARCHAR(150) NOT NULL,
+    category VARCHAR(50),
+    content TEXT NOT NULL,
+    is_active BOOLEAN DEFAULT TRUE,
+    sort_order INTEGER DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_tenant ON knowledge_items(tenant_id, sort_order, created_at);
+
 -- Allow SMS as a follow-up channel
 ALTER TABLE follow_ups DROP CONSTRAINT IF EXISTS follow_ups_channel_check;
 ALTER TABLE follow_ups ADD CONSTRAINT follow_ups_channel_check CHECK (channel IN ('whatsapp','email','sms','both'));

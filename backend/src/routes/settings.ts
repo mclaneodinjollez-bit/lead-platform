@@ -16,6 +16,8 @@ import {
   SECRET_FIELDS,
 } from '../services/tenant-settings';
 import { normalizeFollowUpRules } from '../services/followup';
+import { getAIResponse } from '../services/ai';
+import { normalizeBotRules, normalizeCollectFields, normalizeHandoffKeywords } from '../utils/bot-config';
 import { parseBody } from '../utils/validation';
 
 const router = Router();
@@ -121,6 +123,36 @@ const configSchema = z.object({
   ai_knowledge_base_id: z.string().trim().max(100).optional(),
   ai_temperature: z.coerce.number().min(0).max(2).optional(),
   ai_max_tokens: z.coerce.number().int().min(50).max(4000).optional(),
+  bot_assistant_name: z.string().trim().max(100).optional(),
+  bot_tone: z.enum(['friendly', 'professional', 'playful', 'formal', 'concise']).optional(),
+  bot_language: z.string().trim().max(60).optional(),
+  bot_about: z.string().trim().max(3000).optional(),
+  bot_services: z.string().trim().max(3000).optional(),
+  bot_mode: z.enum(['guided', 'conversational']).optional(),
+  bot_extract_enabled: z.boolean().optional(),
+  bot_handoff_keywords: z.array(z.string().trim().min(1).max(50)).max(30).optional(),
+  bot_rules: z
+    .array(
+      z.object({
+        keyword: z.string().trim().max(80),
+        response: z.string().max(1000).optional(),
+        action: z.enum(['none', 'handoff', 'requirements']).optional(),
+        enabled: z.boolean().optional(),
+      })
+    )
+    .max(50)
+    .optional(),
+  bot_collect_fields: z
+    .array(
+      z.object({
+        key: z.string().trim().max(50),
+        label: z.string().trim().max(80),
+        prompt: z.string().trim().max(300).optional(),
+        enabled: z.boolean().optional(),
+      })
+    )
+    .max(12)
+    .optional(),
   followup_rules: z.any().optional(),
   business_hours: z.any().optional(),
   welcome_message: z.string().max(3000).optional(),
@@ -154,6 +186,15 @@ router.put('/config', requireRole('admin'), async (req: AuthRequest, res) => {
         new Set((fields.optout_keywords as string[]).map((k) => k.trim().toLowerCase()).filter(Boolean))
       );
     }
+    if (fields.bot_rules !== undefined) {
+      fields.bot_rules = normalizeBotRules(fields.bot_rules);
+    }
+    if (fields.bot_collect_fields !== undefined) {
+      fields.bot_collect_fields = normalizeCollectFields(fields.bot_collect_fields);
+    }
+    if (fields.bot_handoff_keywords !== undefined) {
+      fields.bot_handoff_keywords = normalizeHandoffKeywords(fields.bot_handoff_keywords);
+    }
 
     const allowed = [
       'whatsapp_provider', 'whatsapp_instance_name', 'whatsapp_api_url', 'whatsapp_api_key', 'whatsapp_phone_number',
@@ -162,6 +203,8 @@ router.put('/config', requireRole('admin'), async (req: AuthRequest, res) => {
       'smtp_from_name', 'smtp_from_email', 'smtp_secure', 'sms_provider', 'sms_api_key', 'sms_api_secret', 'sms_from',
       'sms_enabled', 'ai_provider', 'ai_api_url', 'ai_api_key', 'ai_model',
       'ai_system_prompt', 'ai_knowledge_base_id', 'ai_temperature', 'ai_max_tokens', 'followup_rules',
+      'bot_assistant_name', 'bot_tone', 'bot_language', 'bot_about', 'bot_services', 'bot_mode',
+      'bot_extract_enabled', 'bot_handoff_keywords', 'bot_rules', 'bot_collect_fields',
       'business_hours', 'welcome_message', 'optout_keywords',
     ];
 
@@ -214,6 +257,30 @@ router.get('/integrations', async (req: AuthRequest, res) => {
       microsoftOAuth: Boolean(config.microsoftClientId && config.microsoftClientSecret),
     },
   });
+});
+
+// Preview the AI assistant with a test message. Nothing is sent to WhatsApp and
+// no lead is created; the reply uses the saved AI settings and business context.
+const aiTestSchema = z.object({ message: z.string().trim().min(1).max(1000) });
+
+router.post('/ai/test', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(aiTestSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  try {
+    const tenantId = (req as any).tenantId;
+    const settings = await getTenantSettings(tenantId);
+    if (!settings) return res.status(400).json({ error: 'Save your AI settings first, then test.' });
+    const reply = await getAIResponse({
+      tenantId,
+      lead: { id: 'test-chat', full_name: 'Test Visitor', status: 'qualified' },
+      conversationId: null,
+      userMessage: parsed.data.message,
+      settings,
+    });
+    return res.json({ reply });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'The test chat failed.' });
+  }
 });
 
 // Test one channel with the saved settings. Body: { to?: string }

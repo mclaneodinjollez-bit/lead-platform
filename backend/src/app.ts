@@ -18,6 +18,7 @@ import documentRoutes from './routes/documents';
 import fileRoutes from './routes/files';
 import userRoutes from './routes/users';
 import integrationRoutes from './routes/integrations';
+import knowledgeRoutes from './routes/knowledge';
 
 const app = express();
 
@@ -158,6 +159,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/integrations', integrationRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/documents', documentRoutes);
+app.use('/api/knowledge', knowledgeRoutes);
 app.use('/api/users', userRoutes);
 
 // Error handler

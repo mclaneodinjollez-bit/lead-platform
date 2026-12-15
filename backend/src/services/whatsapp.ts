@@ -7,8 +7,15 @@ import {
 } from './whatsapp-client';
 import { getTenantSettings } from './tenant-settings';
 import { sendRequirementsToLead, logOutboundMessage } from './delivery';
-import { getAIResponse } from './ai';
+import { getAIResponse, extractLeadFields } from './ai';
 import { scheduleLeadFollowUps } from './followup';
+import { renderTemplate } from '../utils/templates';
+import {
+  collectFieldsFor,
+  normalizeBotRules,
+  normalizeHandoffKeywords,
+  type CollectFieldDef,
+} from '../utils/bot-config';
 import { normalizePhone } from '../utils/phone';
 import type { WhatsAppMessage } from './whatsapp-client';
 
@@ -19,7 +26,108 @@ export type { WhatsAppMessage };
 const COLLECTION_STATUSES = ['new', 'contacted', 'info_collected'];
 const TERMINAL_OR_OPTED_OUT = ['opted_out'];
 
-type CollectField = 'full_name' | 'email' | 'location' | 'product_interest';
+// The fields a tenant collects are configurable (Settings > AI Assistant):
+// built-ins map to lead columns, custom fields are stored in leads.custom_data.
+const BUILTIN_FIELD_KEYS = ['full_name', 'email', 'location', 'product_interest'];
+
+function collectDefs(settings: any): CollectFieldDef[] {
+  return collectFieldsFor(settings).filter((f) => f.enabled);
+}
+
+function fieldValue(lead: any, def: CollectFieldDef): string {
+  if (BUILTIN_FIELD_KEYS.includes(def.key)) {
+    return String(lead[def.key] || '').trim();
+  }
+  const custom = lead.custom_data && typeof lead.custom_data === 'object' ? lead.custom_data[def.key] : '';
+  return String(custom || '').trim();
+}
+
+function missingFieldDef(lead: any, defs: CollectFieldDef[]): CollectFieldDef | null {
+  return defs.find((def) => !fieldValue(lead, def)) || null;
+}
+
+function fieldPromptFor(def: CollectFieldDef): string {
+  return def.prompt || `Could you please share your ${def.label.toLowerCase()}?`;
+}
+
+function fieldKeyWord(def: CollectFieldDef): string {
+  if (def.key === 'full_name') return 'name';
+  if (def.key === 'email') return 'email';
+  if (def.key === 'location') return 'location';
+  if (def.key === 'product_interest') return 'product';
+  return def.label.toLowerCase();
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+// Validate and save one field value. Mutates the in-memory lead copy on success.
+// Returns true when a valid value was saved.
+async function persistFieldValue(
+  tenantId: string,
+  lead: any,
+  def: CollectFieldDef,
+  rawValue: string
+): Promise<boolean> {
+  const value = String(rawValue || '').replace(/\s+/g, ' ').trim();
+
+  if (def.key === 'full_name') {
+    if (value.length < 2 || value.length > 100 || value.includes('@') || /^https?:\/\//i.test(value) || !/\p{L}/u.test(value)) {
+      return false;
+    }
+    await pool.query(
+      "UPDATE leads SET full_name = $1, status = CASE WHEN status IN ('new','contacted') THEN 'info_collected' ELSE status END, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3",
+      [value, lead.id, tenantId]
+    );
+    lead.full_name = value;
+    if (lead.status === 'new' || lead.status === 'contacted') lead.status = 'info_collected';
+    return true;
+  }
+
+  if (def.key === 'email') {
+    if (!EMAIL_RE.test(value) || value.length > 254) return false;
+    await pool.query('UPDATE leads SET email = $1, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3', [
+      value,
+      lead.id,
+      tenantId,
+    ]);
+    lead.email = value;
+    return true;
+  }
+
+  if (def.key === 'location') {
+    if (value.length < 2 || value.length > 150) return false;
+    await pool.query('UPDATE leads SET location = $1, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3', [
+      value,
+      lead.id,
+      tenantId,
+    ]);
+    lead.location = value;
+    return true;
+  }
+
+  if (def.key === 'product_interest') {
+    if (value.length < 2) return false;
+    const product = value.slice(0, 150);
+    await pool.query('UPDATE leads SET product_interest = $1, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3', [
+      product,
+      lead.id,
+      tenantId,
+    ]);
+    lead.product_interest = product;
+    return true;
+  }
+
+  // Custom tenant-defined field -> leads.custom_data JSON.
+  if (value.length < 2 || value.length > 200) return false;
+  const custom = { ...(lead.custom_data && typeof lead.custom_data === 'object' ? lead.custom_data : {}), [def.key]: value };
+  await pool.query('UPDATE leads SET custom_data = $1::jsonb, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3', [
+    JSON.stringify(custom),
+    lead.id,
+    tenantId,
+  ]);
+  lead.custom_data = custom;
+  return true;
+}
 
 function normalizeKeywordText(text: string): string {
   return String(text || '')
@@ -33,43 +141,16 @@ function lowerFirst(value: string): string {
   return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }
 
-function fieldKey(field: CollectField): string {
-  if (field === 'full_name') return 'name';
-  if (field === 'email') return 'email';
-  if (field === 'location') return 'location';
-  return 'product';
-}
-
-function fieldPrompt(field: CollectField): string {
-  switch (field) {
-    case 'full_name':
-      return 'Could you please tell me your full name?';
-    case 'email':
-      return 'Could you please share your email address so we can send you more information?';
-    case 'location':
-      return 'Could you please share your location (city/country)?';
-    default:
-      return 'What product or service are you interested in?';
-  }
-}
-
-function missingField(lead: any): CollectField | null {
-  if (!lead.full_name || !String(lead.full_name).trim()) return 'full_name';
-  if (!lead.email || !String(lead.email).trim()) return 'email';
-  if (!lead.location || !String(lead.location).trim()) return 'location';
-  if (!lead.product_interest || !String(lead.product_interest).trim()) return 'product_interest';
-  return null;
-}
-
 function baseWelcomeMessage(settings: any): string {
   return String(settings?.welcome_message || '').trim() || "Hello! Welcome! 👋\n\nI'm here to help you.";
 }
 
-function buildWelcomeMessage(settings: any, nextField: CollectField): string {
+function buildWelcomeMessage(settings: any, nextDef: CollectFieldDef | null): string {
   const base = baseWelcomeMessage(settings);
-  const keyword = fieldKey(nextField);
+  if (!nextDef) return base;
+  const keyword = fieldKeyWord(nextDef);
   if (base.toLowerCase().includes(keyword)) return base;
-  return `${base}\n\nTo get started, ${lowerFirst(fieldPrompt(nextField))}`;
+  return `${base}\n\nTo get started, ${lowerFirst(fieldPromptFor(nextDef))}`;
 }
 
 function isGreeting(text: string): boolean {
@@ -568,7 +649,8 @@ async function autoSendRequirements(
   }
 }
 
-// Main bot logic: guided collection with interruption handling, then AI conversation.
+// Main bot logic: tenant automation rules first, then guided or conversational
+// field collection with interruption handling, then AI conversation.
 async function processLeadMessage(
   tenantId: string,
   service: WhatsAppService | null,
@@ -580,37 +662,119 @@ async function processLeadMessage(
 ): Promise<void> {
   let lead = { ...leadIn };
   const text = String(inbound.text || '').trim();
+  const textLower = text.toLowerCase();
+  const conversational = settings?.bot_mode === 'conversational';
+  const aiReady = Boolean(settings?.ai_api_key) || settings?.ai_provider === 'ollama';
+  const extractEnabled = settings?.bot_extract_enabled !== false && aiReady;
+
+  const qualifyAndSend = async (message: string) => {
+    await pool.query(
+      "UPDATE leads SET status = 'qualified', last_activity_at = NOW() WHERE id = $1 AND tenant_id = $2 AND status IN ('new', 'contacted', 'info_collected')",
+      [lead.id, tenantId]
+    );
+    lead.status = 'qualified';
+    await sendBotReply(tenantId, service, lead, conv, message);
+    await autoSendRequirements(tenantId, service, lead, conv, settings);
+  };
+
+  const ackAndAskNext = async (savedDefs: CollectFieldDef[]) => {
+    const next = missingFieldDef(lead, collectDefs(settings));
+    if (!next) {
+      await qualifyAndSend(
+        savedDefs.some((d) => d.key === 'product_interest')
+          ? 'Excellent choice! 🎯\n\nLet me gather the relevant requirements and send them to you. One moment please...'
+          : 'Thanks! I have everything I need. Let me gather the relevant information for you. One moment please...'
+      );
+      return;
+    }
+    if (conversational && aiReady) {
+      const answer = await getAIResponse({
+        tenantId,
+        lead,
+        conversationId: conv.id,
+        userMessage: text,
+        settings,
+        extraInstruction: `The lead just provided their ${savedDefs.map((d) => d.label.toLowerCase()).join(', ')}. Briefly acknowledge it naturally, then ask this next question: ${next.prompt} Ask only that one question.`,
+      });
+      await sendBotReply(tenantId, service, lead, conv, answer, 'ai');
+      return;
+    }
+    const def = savedDefs[savedDefs.length - 1];
+    let prefix = 'Thank you!';
+    if (def.key === 'full_name') prefix = `Nice to meet you, ${lead.full_name}! 😊`;
+    else if (def.key === 'email') prefix = 'Thank you! 📧';
+    else if (def.key === 'location') prefix = 'Great! 📍';
+    await sendBotReply(tenantId, service, lead, conv, `${prefix}\n\n${fieldPromptFor(next)}`);
+  };
+
+  const handOffToHuman = async (message: string) => {
+    await pool.query("UPDATE conversations SET status = 'human', updated_at = NOW() WHERE id = $1 AND tenant_id = $2", [
+      conv.id,
+      tenantId,
+    ]);
+    conv.status = 'human';
+    await sendBotReply(tenantId, service, lead, conv, message);
+  };
+
+  // Tenant automation rules: keyword -> canned reply, handoff, or send requirements.
+  // Placeholders {first_name} and {business} are supported in responses.
+  if (text) {
+    const rules = normalizeBotRules(settings?.bot_rules).filter((r) => r.enabled);
+    const rule = rules.find((r) => textLower.includes(r.keyword));
+    if (rule) {
+      let response = rule.response;
+      if (response && (response.includes('{first_name}') || response.includes('{business}'))) {
+        const tenantRes = await pool
+          .query('SELECT name FROM tenants WHERE id = $1', [tenantId])
+          .catch(() => ({ rows: [] as any[] }));
+        response = renderTemplate(response, {
+          first_name: String(lead.full_name || '').trim().split(/\s+/)[0] || '',
+          business: tenantRes.rows[0]?.name || '',
+        });
+      }
+      if (rule.action === 'handoff') {
+        await handOffToHuman(response || 'Thanks for letting me know. I have passed this to a team member who will take over from here.');
+        return;
+      }
+      if (rule.action === 'requirements') {
+        if (response) await sendBotReply(tenantId, service, lead, conv, response);
+        await autoSendRequirements(tenantId, service, lead, conv, settings);
+        return;
+      }
+      if (response) {
+        await sendBotReply(tenantId, service, lead, conv, response);
+        return;
+      }
+      // Rule matched but has no response or action: fall through to normal handling.
+    }
+
+    const handoffKeywords = normalizeHandoffKeywords(settings?.bot_handoff_keywords);
+    if (handoffKeywords.some((k) => textLower.includes(k))) {
+      await handOffToHuman('Thanks for letting me know. I have passed this to a team member who will take over from here.');
+      return;
+    }
+  }
+
   const isCollecting = COLLECTION_STATUSES.includes(lead.status);
 
   if (isCollecting) {
-    let nextField = missingField(lead);
+    const defs = collectDefs(settings);
+    let nextDef = missingFieldDef(lead, defs);
 
     // First contact: greet the lead, but do not throw away a substantive first
     // message (a name, product, or question). Greetings and attachments get the
     // full welcome prompt; anything else gets the greeting and is processed below.
     if (!hasBotReplied) {
-      if (nextField && (!text || isGreeting(text))) {
-        await sendBotReply(tenantId, service, lead, conv, buildWelcomeMessage(settings, nextField));
+      if (nextDef && (!text || isGreeting(text))) {
+        await sendBotReply(tenantId, service, lead, conv, buildWelcomeMessage(settings, nextDef));
         return;
       }
       await sendBotReply(tenantId, service, lead, conv, baseWelcomeMessage(settings));
     }
 
     // Every field is already present (e.g. a manually created lead who wrote in).
-    if (!nextField) {
-      await pool.query(
-        "UPDATE leads SET status = 'qualified', last_activity_at = NOW() WHERE id = $1 AND tenant_id = $2",
-        [lead.id, tenantId]
-      );
-      lead.status = 'qualified';
-      await sendBotReply(
-        tenantId,
-        service,
-        lead,
-        conv,
-        'Thanks! Let me gather the relevant information for you. One moment please...'
-      );
-      await autoSendRequirements(tenantId, service, lead, conv, settings);
+    if (!nextDef) {
+      await qualifyAndSend('Thanks! Let me gather the relevant information for you. One moment please...');
       return;
     }
 
@@ -621,26 +785,43 @@ async function processLeadMessage(
         service,
         lead,
         conv,
-        `Thanks for sending that! I can only read text here. ${fieldPrompt(nextField)}`
+        `Thanks for sending that! I can only read text here. ${fieldPromptFor(nextDef)}`
       );
       return;
     }
 
     if (isGreeting(text)) {
-      await sendBotReply(
-        tenantId,
-        service,
-        lead,
-        conv,
-        `Hi there! 😊 ${fieldPrompt(nextField)}`
-      );
+      await sendBotReply(tenantId, service, lead, conv, `Hi there! 😊 ${fieldPromptFor(nextDef)}`);
       return;
+    }
+
+    // Field extraction: one free-text message can provide several details at once
+    // ("I'm Jane, email x@y.com, interested in loans"). Valid values are saved
+    // immediately; questions still get an AI answer below with the updated field.
+    if (extractEnabled) {
+      const extracted = await extractLeadFields({ settings, userMessage: text, fields: defs });
+      const saved: CollectFieldDef[] = [];
+      for (const def of defs) {
+        const value = extracted[def.key];
+        if (value && !fieldValue(lead, def) && (await persistFieldValue(tenantId, lead, def, value))) {
+          saved.push(def);
+        }
+      }
+      if (saved.length > 0 && !looksLikeQuestion(text)) {
+        await ackAndAskNext(saved);
+        return;
+      }
+      nextDef = missingFieldDef(lead, defs);
+      if (!nextDef) {
+        await qualifyAndSend('Thanks! Let me gather the relevant information for you. One moment please...');
+        return;
+      }
     }
 
     // Let the lead ask questions mid-way instead of saving the question as their name/email/etc.
     if (looksLikeQuestion(text)) {
-      if (settings?.ai_api_key) {
-        const label = nextField.replace(/_/g, ' ');
+      if (aiReady) {
+        const label = nextDef.label.toLowerCase();
         const answer = await getAIResponse({
           tenantId,
           lead,
@@ -656,101 +837,43 @@ async function processLeadMessage(
           service,
           lead,
           conv,
-          `I'd be happy to help with that! A member of our team will answer your question shortly. In the meantime, ${lowerFirst(fieldPrompt(nextField))}`
+          `I'd be happy to help with that! A member of our team will answer your question shortly. In the meantime, ${lowerFirst(fieldPromptFor(nextDef))}`
         );
       }
       return;
     }
 
-    if (nextField === 'full_name') {
-      const value = text.replace(/\s+/g, ' ').trim();
-      if (value.length < 2 || value.length > 100 || value.includes('@') || /^https?:\/\//i.test(value) || !/\p{L}/u.test(value)) {
-        await sendBotReply(tenantId, service, lead, conv, 'Please tell me your full name so I can help you.');
-        return;
-      }
-      await pool.query(
-        "UPDATE leads SET full_name = $1, status = CASE WHEN status IN ('new','contacted') THEN 'info_collected' ELSE status END, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3",
-        [value, lead.id, tenantId]
-      );
-      lead.full_name = value;
-      lead.status = 'info_collected';
-      await sendBotReply(
-        tenantId,
-        service,
-        lead,
-        conv,
-        `Nice to meet you, ${value}! 😊\n\nCould you please share your email address so we can send you more information?`
-      );
+    // Deterministic save of the awaited field (extraction above covers free-text cases).
+    const savedOk = await persistFieldValue(tenantId, lead, nextDef, text);
+    if (!savedOk) {
+      const retry =
+        nextDef.key === 'email'
+          ? "That doesn't look like a valid email. Could you please share a valid email address?"
+          : nextDef.key === 'full_name'
+            ? 'Please tell me your full name so I can help you.'
+            : nextDef.key === 'location'
+              ? 'Please share your location as a city and country.'
+              : fieldPromptFor(nextDef);
+      await sendBotReply(tenantId, service, lead, conv, retry);
       return;
     }
-
-    if (nextField === 'email') {
-      const value = text.trim();
-      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) && value.length <= 254;
-      if (!validEmail) {
-        await sendBotReply(tenantId, service, lead, conv, "That doesn't look like a valid email. Could you please share a valid email address?");
-        return;
-      }
-      await pool.query(
-        'UPDATE leads SET email = $1, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3',
-        [value, lead.id, tenantId]
-      );
-      lead.email = value;
-      await sendBotReply(
-        tenantId,
-        service,
-        lead,
-        conv,
-        'Thank you! 📧\n\nCould you please share your location (city/country)?'
-      );
-      return;
-    }
-
-    if (nextField === 'location') {
-      const value = text.replace(/\s+/g, ' ').trim();
-      if (value.length < 2 || value.length > 150) {
-        await sendBotReply(tenantId, service, lead, conv, 'Please share your location as a city and country.');
-        return;
-      }
-      await pool.query(
-        'UPDATE leads SET location = $1, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3',
-        [value, lead.id, tenantId]
-      );
-      lead.location = value;
-      await sendBotReply(
-        tenantId,
-        service,
-        lead,
-        conv,
-        'Great! 📍\n\nWhat product or service are you interested in?'
-      );
-      return;
-    }
-
-    // Product interest -> qualify the lead and send matching requirements.
-    const product = text.replace(/\s+/g, ' ').trim().slice(0, 150);
-    if (product.length < 2) {
-      await sendBotReply(tenantId, service, lead, conv, 'What product or service are you interested in?');
-      return;
-    }
-    await pool.query(
-      "UPDATE leads SET product_interest = $1, status = 'qualified', last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3",
-      [product, lead.id, tenantId]
-    );
-    lead.product_interest = product;
-    lead.status = 'qualified';
-    await sendBotReply(
-      tenantId,
-      service,
-      lead,
-      conv,
-      'Excellent choice! 🎯\n\nLet me gather the relevant requirements and send them to you. One moment please...'
-    );
-    await autoSendRequirements(tenantId, service, lead, conv, settings);
+    await ackAndAskNext([nextDef]);
     return;
   }
 
-  // Already qualified / in follow-up: use the AI assistant with conversation memory.
+  // Already qualified / in follow-up: keep lead details current when the lead
+  // corrects or adds information, then use the AI assistant with memory.
+  if (extractEnabled && text) {
+    const defs = collectDefs(settings);
+    const extracted = await extractLeadFields({ settings, userMessage: text, fields: defs });
+    for (const def of defs) {
+      const value = extracted[def.key];
+      if (value && value !== fieldValue(lead, def)) {
+        await persistFieldValue(tenantId, lead, def, value);
+      }
+    }
+  }
+
   const userMessage = text || '[The lead sent an attachment or media message.]';
   const answer = await getAIResponse({
     tenantId,
@@ -759,7 +882,7 @@ async function processLeadMessage(
     userMessage,
     settings,
   });
-  await sendBotReply(tenantId, service, lead, conv, answer, settings?.ai_api_key ? 'ai' : 'bot');
+  await sendBotReply(tenantId, service, lead, conv, answer, aiReady ? 'ai' : 'bot');
 }
 
 // Kept for backwards compatibility with any external import.
