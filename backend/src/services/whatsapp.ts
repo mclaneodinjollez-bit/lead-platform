@@ -367,8 +367,15 @@ async function processOneMessage(tenantId: string, msg: any): Promise<void> {
         [lead.id]
       );
 
+      // Has the bot already answered this lead? The first reply is always the welcome message.
+      const outRes = await pool.query(
+        "SELECT COUNT(*)::int AS c FROM messages WHERE conversation_id = $1 AND direction = 'outbound'",
+        [conv.id]
+      );
+      const isFirstMessage = (outRes.rows[0]?.c || 0) === 0;
+
       // Process with AI / bot logic
-      await processLeadMessage(tenantId, lead, conv, messageText, settings);
+      await processLeadMessage(tenantId, lead, conv, messageText, settings, isFirstMessage);
   } catch (err) {
     console.error('Handle incoming message error:', err);
   }
@@ -386,7 +393,7 @@ async function sendAutoReply(tenantId: string, phone: string, text: string) {
 }
 
 // Process lead message with state machine + AI
-async function processLeadMessage(tenantId: string, lead: any, conv: any, text: string, settings: any) {
+async function processLeadMessage(tenantId: string, lead: any, conv: any, text: string, settings: any, isFirstMessage = false) {
   const service = await getWhatsAppService(tenantId);
 
   const lowerText = text.toLowerCase().trim();
@@ -398,6 +405,10 @@ async function processLeadMessage(tenantId: string, lead: any, conv: any, text: 
   // If lead is new or being collected, continue collection
   if (['new', 'contacted', 'info_collected'].includes(lead.status)) {
     if (!lead.full_name) {
+      // First answer is the welcome message, so a greeting like "hi" is not saved as the name.
+      if (isFirstMessage) {
+        reply = settings?.welcome_message || 'Hello! Welcome! 👋\n\nI\'m here to help you. To get started, could you please tell me your full name?';
+      } else
       // Ask for name
       if (text.length > 1 && !text.includes('@')) {
         // Treat as name
