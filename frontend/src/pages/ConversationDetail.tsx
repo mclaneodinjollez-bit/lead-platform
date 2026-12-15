@@ -22,23 +22,23 @@ function mergeMessages(prev: any[], incoming: any[]): any[] {
 
 function statusColor(s: string) {
   const colors: Record<string, string> = {
-    open: 'bg-green-100 text-green-700',
+    open: 'bg-rose-100 text-rose-700',
     closed: 'bg-gray-100 text-gray-700',
-    pending: 'bg-yellow-100 text-yellow-700',
-    bot: 'bg-blue-100 text-blue-700',
-    human: 'bg-purple-100 text-purple-700',
+    pending: 'bg-rose-100 text-rose-700',
+    bot: 'bg-rose-100 text-rose-700',
+    human: 'bg-rose-100 text-rose-700',
   };
   return colors[s] || 'bg-gray-100 text-gray-700';
 }
 
 function deliveryLabel(status: string) {
   const map: Record<string, { label: string; cls: string }> = {
-    sent: { label: 'Sent', cls: 'text-green-100' },
-    delivered: { label: 'Delivered', cls: 'text-green-100' },
-    read: { label: 'Read', cls: 'text-green-100' },
-    failed: { label: 'Failed', cls: 'text-red-200' },
+    sent: { label: 'Sent', cls: 'text-rose-100' },
+    delivered: { label: 'Delivered', cls: 'text-rose-100' },
+    read: { label: 'Read', cls: 'text-rose-100' },
+    failed: { label: 'Failed', cls: 'text-rose-200' },
   };
-  return map[status] || { label: status, cls: 'text-green-100' };
+  return map[status] || { label: status, cls: 'text-rose-100' };
 }
 
 export default function ConversationDetail() {
@@ -232,7 +232,7 @@ export default function ConversationDetail() {
             </span>
           )}
           {conv?.opted_out && (
-            <span className="inline-flex shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">opted out</span>
+            <span className="inline-flex shrink-0 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700">opted out</span>
           )}
         </div>
         {canEdit && conv && (
@@ -251,7 +251,7 @@ export default function ConversationDetail() {
                 type="button"
                 onClick={returnToBot}
                 disabled={updating}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Bot size={14} className="shrink-0" /> Return to Bot
               </button>
@@ -260,7 +260,7 @@ export default function ConversationDetail() {
                 type="button"
                 onClick={takeOver}
                 disabled={updating}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-purple-600 px-3 text-xs font-medium text-white transition-colors hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <UserCheck size={14} className="shrink-0" /> Take Over
               </button>
@@ -270,7 +270,7 @@ export default function ConversationDetail() {
               value={conv.assigned_to || ''}
               disabled={updating}
               onChange={(e) => updateConversation({ assigned_to: e.target.value || null })}
-              className="h-9 max-w-[9.5rem] rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-700 outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 disabled:opacity-50"
+              className="h-9 max-w-[9.5rem] rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-700 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:opacity-50"
             >
               <option value="">Unassigned</option>
               {team.filter((m) => m.role !== 'viewer').map((m) => (
@@ -282,17 +282,17 @@ export default function ConversationDetail() {
       </div>
 
       {isHuman && (
-        <div className="mb-3 shrink-0 rounded-lg bg-purple-50 px-3 py-2 text-xs text-purple-800">
+        <div className="mb-3 shrink-0 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
           A team member has taken over this conversation. Bot replies and automatic follow-ups are turned off for it.
         </div>
       )}
       {conv?.opted_out && (
-        <div className="mb-3 shrink-0 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+        <div className="mb-3 shrink-0 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
           This lead opted out of messages. They must reply START before anything can be sent.
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-3 flex shrink-0 items-start justify-between gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="mb-3 flex shrink-0 items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
           <span className="min-w-0 break-words">{error}</span>
           <button type="button" onClick={() => setError('')} className="shrink-0 text-xs font-medium underline">Dismiss</button>
         </div>
@@ -339,7 +339,7 @@ export default function ConversationDetail() {
               <div key={m.id} className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-sm sm:max-w-[70%] sm:px-4 ${
                   outbound
-                    ? 'rounded-br-md bg-green-600 text-white'
+                    ? 'rounded-br-md bg-rose-600 text-white'
                     : 'rounded-bl-md bg-gray-100 text-gray-900'
                 }`}>
                   {m.message_type === 'image' && m.media_url && (
@@ -357,7 +357,7 @@ export default function ConversationDetail() {
                       target="_blank"
                       rel="noreferrer"
                       className={`mb-1.5 flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium underline ${
-                        outbound ? 'bg-green-700/40 text-white' : 'bg-white text-green-700'
+                        outbound ? 'bg-rose-700/40 text-white' : 'bg-white text-rose-700'
                       }`}
                     >
                       <FileText size={14} className="shrink-0" />
@@ -366,7 +366,7 @@ export default function ConversationDetail() {
                   )}
                   {caption && <p className="whitespace-pre-wrap break-words">{caption}</p>}
                   {!caption && m.message_type === 'text' && <p className="whitespace-pre-wrap break-words">{m.content}</p>}
-                  <p className={`mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] sm:text-xs ${outbound ? 'text-green-100' : 'text-gray-400'}`}>
+                  <p className={`mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] sm:text-xs ${outbound ? 'text-rose-100' : 'text-gray-400'}`}>
                     <span>{senderName || m.sent_by}</span>
                     <span>&middot;</span>
                     <span>{new Date(m.created_at).toLocaleTimeString()}</span>
@@ -391,13 +391,13 @@ export default function ConversationDetail() {
                 onChange={(e) => setText(e.target.value)}
                 placeholder={conv?.opted_out ? 'Lead opted out of messages' : 'Type a message...'}
                 disabled={Boolean(conv?.opted_out)}
-                className="h-10 min-w-0 flex-1 rounded-full border border-gray-300 bg-white px-4 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 disabled:bg-gray-50 disabled:text-gray-400"
+                className="h-10 min-w-0 flex-1 rounded-full border border-gray-300 bg-white px-4 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-400"
               />
               <button
                 type="submit"
                 disabled={sending || !text.trim() || Boolean(conv?.opted_out)}
                 aria-label="Send message"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-600 text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send size={16} />
               </button>

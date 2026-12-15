@@ -5,10 +5,10 @@ import { useAuth } from '../context/AuthContext';
 import IntegrationSetup from '../components/IntegrationSetup';
 import { Save, CheckCircle2, XCircle } from 'lucide-react';
 
-const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 disabled:bg-gray-50 disabled:text-gray-500';
+const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 const cardClass = 'w-full max-w-2xl space-y-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
-const saveButtonClass = 'inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50';
+const saveButtonClass = 'inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50';
 
 const DEFAULT_FOLLOWUP_RULES = {
   first_hours: 24,
@@ -109,7 +109,7 @@ export default function Settings() {
     return <div className="flex min-h-[40vh] items-center justify-center text-sm text-gray-500">Loading...</div>;
   }
   if (loadError) {
-    return <div role="alert" className="flex min-h-[40vh] items-center justify-center text-sm text-red-600">{loadError}</div>;
+    return <div role="alert" className="flex min-h-[40vh] items-center justify-center text-sm text-rose-600">{loadError}</div>;
   }
 
   const tabs = [
@@ -120,7 +120,7 @@ export default function Settings() {
 
   const readinessRows = readiness
     ? [
-        { label: 'Google sign-in', enabled: readiness.googleAuth, hint: 'Set GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET in Vercel env, and add redirect URIs /api/auth/google/callback and /api/integrations/email/oauth/google/callback in Google Cloud.' },
+        { label: 'Google sign-in', enabled: readiness.googleAuth, hint: 'Fastest: set VITE_FIREBASE_API_KEY (Firebase web key, project halo-halo-b40cb) in Vercel env and add this domain under Firebase Console → Authentication → Authorized domains. Or set GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET with redirect URIs /api/auth/google/callback and /api/integrations/email/oauth/google/callback.' },
         { label: 'Stripe payments', enabled: readiness.stripePayments, hint: 'Set STRIPE_SECRET_KEY in Vercel env. Subscription checkout activates immediately.' },
         { label: 'Stripe webhook', enabled: readiness.stripeWebhook, hint: 'Add endpoint /api/subscription/webhook in Stripe with STRIPE_WEBHOOK_SECRET so paid plans activate automatically.' },
         { label: 'Platform email (password reset & verification)', enabled: readiness.platformSmtp, hint: 'Set SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM_EMAIL in Vercel env — or connect a mailbox per workspace in Integrations.' },
@@ -139,18 +139,18 @@ export default function Settings() {
       <h1 className="mb-5 text-xl font-bold tracking-tight text-gray-900 sm:mb-6 sm:text-2xl">Settings</h1>
 
       {!canEdit && (
-        <div className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
           You can view these settings, but only an administrator can change them.
         </div>
       )}
       {notice && (
-        <div role="status" className="mb-4 flex items-start gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+        <div role="status" className="mb-4 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{notice}</span>
         </div>
       )}
       {saveError && (
-        <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
           <XCircle size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{saveError}</span>
         </div>
@@ -170,7 +170,7 @@ export default function Settings() {
             onClick={() => { setActiveTab(t.id); setNotice(''); setSaveError(''); }}
             className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors sm:px-4 ${
               activeTab === t.id
-                ? 'border-green-600 text-green-600'
+                ? 'border-rose-600 text-rose-600'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -272,7 +272,7 @@ export default function Settings() {
               <ul className="mt-3 space-y-3">
                 {readinessRows.map((row: any) => (
                   <li key={row.label} className="flex items-start gap-3">
-                    <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${row.enabled ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-700'}`}>
+                    <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${row.enabled ? 'bg-rose-50 text-rose-700' : 'bg-rose-50 text-rose-700'}`}>
                       {row.enabled ? 'Enabled' : 'Not set'}
                     </span>
                     <span className="min-w-0">
@@ -375,7 +375,7 @@ export default function Settings() {
               checked={rules.stop_on_reply !== false}
               disabled={!canEdit}
               onChange={(e) => updateRules({ stop_on_reply: e.target.checked })}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-green-600"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
             />
             <span>
               <span className="block font-medium text-gray-900">Stop follow-ups when the lead replies</span>

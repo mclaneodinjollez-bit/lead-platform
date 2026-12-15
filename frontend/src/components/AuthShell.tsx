@@ -27,7 +27,7 @@ const chips = [
     label: 'SMS',
     classes: 'left-[10%] bottom-[18%]',
     delay: '1.7s',
-    circle: 'bg-sky-500 text-white',
+    circle: 'bg-rose-500 text-white',
     render: <MessageSquare size={20} />,
   },
   {
@@ -52,7 +52,7 @@ export default function AuthShell({ children }: Props) {
       }}
     >
       <div className="absolute -left-28 top-1/3 h-72 w-72 rounded-full bg-rose-200/40 blur-3xl" aria-hidden="true" />
-      <div className="absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-pink-200/30 blur-3xl" aria-hidden="true" />
+      <div className="absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-rose-200/30 blur-3xl" aria-hidden="true" />
 
       {chips.map((chip) => (
         <div

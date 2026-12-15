@@ -29,6 +29,7 @@ import {
   DEFAULT_COLLECT_FIELDS,
 } from '../src/utils/bot-config';
 import { parseExtractionJson } from '../src/services/ai';
+import { validateFirebaseClaims } from '../src/services/firebase-auth';
 import { PLANS, planById, subscriptionBlockReason, PAID_PLAN_IDS } from '../src/services/subscription';
 import {
   AGENT_ROLE_PRESETS,
@@ -467,4 +468,34 @@ test('knowledge media uploads are allowed while active content stays blocked', (
   assert.ok(uploadError({ originalname: 'page.html', mimetype: 'text/html' }));
   assert.ok(uploadError({ originalname: 'icon.svg', mimetype: 'image/svg+xml' }));
   assert.ok(uploadError({ originalname: 'clip.exe', mimetype: 'application/octet-stream' }));
+});
+
+test('Firebase claim validation enforces issuer, audience, expiry and provider', () => {
+  const now = 1_800_000_000;
+  const valid = {
+    iss: 'https://securetoken.google.com/halo-halo-b40cb',
+    aud: 'halo-halo-b40cb',
+    sub: 'uid-123',
+    exp: now + 3600,
+    email: 'Jane@Example.com',
+    email_verified: true,
+    given_name: 'Jane',
+    family_name: 'Doe',
+    firebase: { sign_in_provider: 'google.com' },
+  };
+  const claims = validateFirebaseClaims(valid, 'halo-halo-b40cb', now);
+  assert.equal(claims.email, 'jane@example.com');
+  assert.equal(claims.firstName, 'Jane');
+  assert.equal(claims.lastName, 'Doe');
+  assert.equal(claims.uid, 'uid-123');
+
+  assert.throws(() => validateFirebaseClaims({ ...valid, iss: 'https://securetoken.google.com/other' }, 'halo-halo-b40cb', now), /issuer/i);
+  assert.throws(() => validateFirebaseClaims({ ...valid, aud: 'other-project' }, 'halo-halo-b40cb', now), /audience/i);
+  assert.throws(() => validateFirebaseClaims({ ...valid, exp: now - 1 }, 'halo-halo-b40cb', now), /expired/i);
+  assert.throws(
+    () => validateFirebaseClaims({ ...valid, firebase: { sign_in_provider: 'password' } }, 'halo-halo-b40cb', now),
+    /not a Google/i
+  );
+  assert.throws(() => validateFirebaseClaims({ ...valid, email_verified: false }, 'halo-halo-b40cb', now), /not verified/i);
+  assert.throws(() => validateFirebaseClaims(null, 'halo-halo-b40cb', now), /Invalid/i);
 });

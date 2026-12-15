@@ -41,20 +41,20 @@ export default function ResetPassword() {
       </div>
 
       {error && (
-        <div role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">
+        <div role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-600">
           {error}
         </div>
       )}
 
       {done ? (
         <div className="space-y-4">
-          <div role="status" className="flex items-start gap-2 rounded-xl bg-green-50 p-4 text-sm text-green-800">
+          <div role="status" className="flex items-start gap-2 rounded-xl bg-rose-50 p-4 text-sm text-rose-800">
             <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
             <span>Your password has been updated. Sign in with your new password to continue.</span>
           </div>
           <Link
             to="/login"
-            className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 hover:from-rose-700 hover:to-pink-700"
+            className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-rose-700 to-rose-900 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 hover:from-rose-800 hover:to-rose-950"
           >
             Go to Sign In
           </Link>
@@ -94,7 +94,7 @@ export default function ResetPassword() {
           <button
             type="submit"
             disabled={loading || !token}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-700 to-rose-900 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <KeyRound size={15} className="shrink-0" />
             {loading ? 'Updating...' : 'Update Password'}

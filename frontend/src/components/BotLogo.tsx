@@ -3,7 +3,7 @@ interface Props {
   className?: string;
 }
 
-// Halo Halo bot mark: emerald-gradient squircle, golden halo, friendly bot
+// Halo Halo bot mark: velvet-rose gradient squircle, pale-rose halo, friendly bot
 // face inside a chat bubble. Designed to read clearly from 16px to 96px.
 export default function BotLogo({ size = 40, className = '' }: Props) {
   return (
@@ -23,8 +23,8 @@ export default function BotLogo({ size = 40, className = '' }: Props) {
           <stop offset="1" stopColor="#A85D6E" />
         </linearGradient>
         <linearGradient id="halo-logo-gold" x1="14" y1="6" x2="50" y2="18" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FDE68A" />
-          <stop offset="1" stopColor="#F59E0B" />
+          <stop stopColor="#FFE4E6" />
+          <stop offset="1" stopColor="#FDA4AF" />
         </linearGradient>
       </defs>
 

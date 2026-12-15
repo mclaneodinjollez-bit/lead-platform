@@ -9,8 +9,8 @@
   --color-border: #e2e8f0;
   --color-accent: #b76e79;
   --color-primary: #c26d7a;
-  --color-success: #10b981;
-  --color-error: #ef4444;
+  --color-success: #C26D7A;
+  --color-error: #BE123C;
 }
 
 :root {
@@ -23,8 +23,8 @@
   --accent-soft: #d48c9e;
   --border: #e2e8f0;
   --card: #ffffff;
-  --success: #10b981;
-  --error: #ef4444;
+  --success: #C26D7A;
+  --error: #BE123C;
 }
 
 @layer base {

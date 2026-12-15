@@ -263,6 +263,7 @@ router.get('/integrations', async (req: AuthRequest, res) => {
 router.get('/readiness', requireRole('admin'), async (_req: AuthRequest, res) => {
   res.json({
     googleAuth: Boolean(config.googleClientId && config.googleClientSecret),
+    firebaseProject: config.firebaseProjectId,
     microsoftOAuth: Boolean(config.microsoftClientId && config.microsoftClientSecret),
     stripePayments: Boolean(config.stripeSecretKey),
     stripeWebhook: Boolean(config.stripeWebhookSecret),

@@ -47,6 +47,10 @@ export const config = {
   stripePriceStarter: process.env.STRIPE_PRICE_STARTER || '',
   stripePriceGrowth: process.env.STRIPE_PRICE_GROWTH || '',
   stripePricePro: process.env.STRIPE_PRICE_PRO || '',
+
+  // Firebase project for Google sign-in (web api key lives on the frontend as
+  // VITE_FIREBASE_API_KEY; the project id is public and used to verify tokens).
+  firebaseProjectId: process.env.FIREBASE_PROJECT_ID || 'halo-halo-b40cb',
 };
 
 export default config;

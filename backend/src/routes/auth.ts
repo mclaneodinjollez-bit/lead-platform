@@ -12,6 +12,7 @@ import { parseBody } from '../utils/validation';
 import { inviteStaff } from '../services/staff';
 import { getEmailService, getPlatformEmailService } from '../services/email';
 import { trialEndsAt } from '../services/subscription';
+import { verifyFirebaseIdToken } from '../services/firebase-auth';
 
 const router = Router();
 
@@ -503,6 +504,120 @@ router.post('/accept-invite', async (req, res) => {
     res.status(500).json({ error: err.message || 'Could not accept the invitation.' });
   } finally {
     client.release();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Firebase Google sign-in: the frontend signs in with Firebase Auth (popup),
+// this endpoint verifies the Firebase ID token and issues a Halo Halo session.
+// ---------------------------------------------------------------------------
+const firebaseLoginSchema = z.object({
+  idToken: z.string().min(50).max(10000),
+  mode: z.enum(['login', 'register']).optional(),
+});
+
+router.post('/firebase', async (req, res) => {
+  const parsed = parseBody(firebaseLoginSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  const mode = parsed.data.mode || 'login';
+
+  try {
+    const claims = await verifyFirebaseIdToken(parsed.data.idToken, config.firebaseProjectId);
+    const email = claims.email;
+
+    let userRes = await pool.query(
+      'SELECT id, tenant_id, email, first_name, last_name, role, is_active, email_verified_at FROM users WHERE LOWER(email) = $1',
+      [email]
+    );
+    let user = userRes.rows[0];
+
+    if (user && !user.is_active) {
+      return res.status(403).json({ error: 'This account is disabled. Contact your administrator.' });
+    }
+
+    if (!user) {
+      if (mode !== 'register') {
+        return res.status(404).json({
+          error: 'No Halo Halo account exists for this email yet. Create an account first, then sign in with Google.',
+        });
+      }
+      const businessName = `${claims.firstName}${claims.lastName ? ` ${claims.lastName}` : ''}’s Business`.slice(0, 255);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('LOCK TABLE users IN EXCLUSIVE MODE');
+        const countRes = await client.query('SELECT COUNT(*)::int AS count FROM users');
+        const isFirstUser = (countRes.rows[0]?.count || 0) === 0;
+        const baseSlug =
+          businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'business';
+        let slug = baseSlug;
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          const clash = await client.query('SELECT 1 FROM tenants WHERE slug = $1', [slug]);
+          if (clash.rows.length === 0) break;
+          slug = `${baseSlug}-${attempt + 2}`;
+        }
+        const tenantRes = await client.query(
+          'INSERT INTO tenants (name, slug, plan, plan_status, trial_ends_at) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+          [businessName, slug, isFirstUser ? 'free' : 'trial', isFirstUser ? 'none' : 'trial', isFirstUser ? null : trialEndsAt(14)]
+        );
+        const tenantId = tenantRes.rows[0].id;
+        await client.query('INSERT INTO tenant_settings (tenant_id) VALUES ($1)', [tenantId]);
+        const created = await client.query(
+          `INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, role, auth_provider, email_verified_at)
+           VALUES ($1, $2, $3, $4, $5, $6, 'google', NOW())
+           RETURNING id, tenant_id, email, first_name, last_name, role, email_verified_at`,
+          [
+            tenantId,
+            email,
+            hashPassword(crypto.randomBytes(32).toString('hex')),
+            claims.firstName,
+            claims.lastName,
+            isFirstUser ? 'super_admin' : 'admin',
+          ]
+        );
+        user = created.rows[0];
+        await client.query('COMMIT');
+        await auditLog({
+          tenantId: user.tenant_id,
+          userId: user.id,
+          action: 'user.registered_firebase',
+          entityType: 'user',
+          entityId: user.id,
+        });
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    } else {
+      // Google proves ownership of the email: mark verified if it was not.
+      await pool.query('UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1', [user.id]);
+      user = { ...user, email_verified_at: user.email_verified_at || new Date().toISOString() };
+    }
+
+    await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
+    const token = signToken(user);
+    await auditLog({ tenantId: user.tenant_id, userId: user.id, action: 'user.login_firebase', entityType: 'user', entityId: user.id });
+
+    return res.json({
+      token,
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        role: user.role,
+        tenantId: user.tenant_id,
+        emailVerifiedAt: user.email_verified_at || new Date().toISOString(),
+      },
+    });
+  } catch (err: any) {
+    if (err?.code === '23505') {
+      return res.status(409).json({ error: 'An account with this email already exists. Sign in with your password instead.' });
+    }
+    console.error('Firebase sign-in error:', err?.message || err);
+    return res.status(401).json({ error: String(err?.message || 'Google sign-in failed. Please try again.').slice(0, 300) });
   }
 });
 

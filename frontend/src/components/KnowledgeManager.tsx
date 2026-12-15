@@ -20,10 +20,10 @@ interface Props {
   canEdit: boolean;
 }
 
-const inputClass = 'h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 disabled:bg-gray-50 disabled:text-gray-500';
-const textareaClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 disabled:bg-gray-50 disabled:text-gray-500';
+const inputClass = 'h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
+const textareaClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
-const smallButton = 'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-green-600 px-3 text-xs font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50';
+const smallButton = 'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-rose-600 px-3 text-xs font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50';
 const ghostButton = 'inline-flex h-8 shrink-0 items-center justify-center rounded-md px-2 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50';
 
 const emptyForm = { title: '', category: '', content: '', is_active: true };
@@ -31,10 +31,10 @@ const emptyForm = { title: '', category: '', content: '', is_active: true };
 function fileBadge(item: KnowledgeItem) {
   const mime = String(item.mime_type || '');
   const ext = String(item.file_name || '').split('.').pop()?.toUpperCase() || 'FILE';
-  if (mime.startsWith('image/')) return { icon: ImageIcon, label: ext, classes: 'bg-pink-50 text-pink-700' };
+  if (mime.startsWith('image/')) return { icon: ImageIcon, label: ext, classes: 'bg-rose-50 text-rose-700' };
   if (mime.startsWith('video/')) return { icon: Film, label: ext, classes: 'bg-rose-50 text-rose-700' };
-  if (mime.startsWith('audio/')) return { icon: Music, label: ext, classes: 'bg-amber-50 text-amber-700' };
-  if (mime === 'application/pdf') return { icon: FileText, label: 'PDF', classes: 'bg-red-50 text-red-700' };
+  if (mime.startsWith('audio/')) return { icon: Music, label: ext, classes: 'bg-rose-50 text-rose-700' };
+  if (mime === 'application/pdf') return { icon: FileText, label: 'PDF', classes: 'bg-rose-50 text-rose-700' };
   return { icon: File, label: ext, classes: 'bg-gray-100 text-gray-700' };
 }
 
@@ -169,13 +169,13 @@ export default function KnowledgeManager({ canEdit }: Props) {
       </div>
 
       {error && (
-        <p role="alert" className="flex items-start gap-1.5 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <p role="alert" className="flex items-start gap-1.5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
           <XCircle size={15} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </p>
       )}
       {notice && (
-        <p role="status" className="flex items-start gap-1.5 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+        <p role="status" className="flex items-start gap-1.5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
           <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{notice}</span>
         </p>
@@ -202,7 +202,7 @@ export default function KnowledgeManager({ canEdit }: Props) {
                     </span>
                   )}
                   {item.category ? <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">{item.category}</span> : null}
-                  {item.is_active === false && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Paused</span>}
+                  {item.is_active === false && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">Paused</span>}
                 </p>
                 <p className="mt-0.5 line-clamp-2 break-words text-xs text-gray-500">{item.content}</p>
                 {item.kind === 'file' && (
@@ -219,14 +219,14 @@ export default function KnowledgeManager({ canEdit }: Props) {
               {canEdit && item.kind !== 'file' && (
                 <div className="flex shrink-0 items-center gap-1">
                   <button type="button" onClick={() => edit(item)} className={ghostButton}>Edit</button>
-                  <button type="button" onClick={() => remove(item)} disabled={busy} aria-label={`Delete ${item.title}`} className="grid h-8 w-8 place-items-center rounded-md text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50">
+                  <button type="button" onClick={() => remove(item)} disabled={busy} aria-label={`Delete ${item.title}`} className="grid h-8 w-8 place-items-center rounded-md text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50">
                     <Trash2 size={15} />
                   </button>
                 </div>
               )}
               {canEdit && item.kind === 'file' && (
                 <div className="flex shrink-0 items-center gap-1">
-                  <button type="button" onClick={() => remove(item)} disabled={busy} aria-label={`Delete ${item.title}`} className="grid h-8 w-8 place-items-center rounded-md text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50">
+                  <button type="button" onClick={() => remove(item)} disabled={busy} aria-label={`Delete ${item.title}`} className="grid h-8 w-8 place-items-center rounded-md text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50">
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -279,7 +279,7 @@ export default function KnowledgeManager({ canEdit }: Props) {
           <label className="flex items-center gap-2 text-sm text-gray-700">
             <input
               type="checkbox"
-              className="h-4 w-4 shrink-0 rounded border-gray-300 accent-green-600"
+              className="h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
               checked={form.is_active}
               onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
             />

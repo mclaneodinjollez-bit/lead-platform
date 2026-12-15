@@ -6,8 +6,8 @@
       <stop offset="1" stop-color="#A85D6E"/>
     </linearGradient>
     <linearGradient id="gold" x1="14" y1="6" x2="50" y2="18" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FDE68A"/>
-      <stop offset="1" stop-color="#F59E0B"/>
+      <stop stop-color="#FFE4E6"/>
+      <stop offset="1" stop-color="#FDA4AF"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="16" fill="url(#g)"/>

@@ -37,7 +37,7 @@ function usageBar(label: string, used: number, limit: number | null) {
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-        <div className="h-full rounded-full bg-gradient-to-r from-rose-500 to-rose-500" style={{ width: limit === null ? '100%' : `${pct}%` }} />
+        <div className="h-full rounded-full bg-gradient-to-r from-rose-600 to-rose-800" style={{ width: limit === null ? '100%' : `${pct}%` }} />
       </div>
     </div>
   );
@@ -97,7 +97,7 @@ export default function Subscription() {
   return (
     <div className="min-w-0">
       <div className="mb-5 flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-600 to-pink-600 text-white shadow-md shadow-rose-600/20">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-700 to-rose-900 text-white shadow-md shadow-rose-600/20">
           <Crown size={22} />
         </span>
         <div className="min-w-0">
@@ -109,18 +109,18 @@ export default function Subscription() {
       </div>
 
       {checkoutResult === 'success' && (
-        <div role="status" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-green-50 p-3 text-sm text-green-800">
+        <div role="status" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span>Payment received — thank you! Your new plan activates within a minute. Refresh this page if it still shows the old plan.</span>
         </div>
       )}
       {checkoutResult === 'cancelled' && (
-        <div className="mb-4 max-w-4xl rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mb-4 max-w-4xl rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
           Checkout was cancelled — no charge was made. You can pick a plan whenever you are ready.
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
           <XCircle size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
@@ -143,7 +143,7 @@ export default function Subscription() {
               </p>
             )}
             {!paymentsConfigured && (
-              <p className="mt-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
+              <p className="mt-3 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800">
                 Online payments are not connected on this server yet, so upgrades cannot be charged here. Contact support to upgrade manually — nothing about your current plan changes in the meantime.
               </p>
             )}
@@ -177,7 +177,7 @@ export default function Subscription() {
               }`}
             >
               {isCurrent && (
-                <span className="absolute -top-3 left-4 rounded-full bg-gradient-to-r from-rose-600 to-pink-600 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
+                <span className="absolute -top-3 left-4 rounded-full bg-gradient-to-r from-rose-700 to-rose-900 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
                   Current plan
                 </span>
               )}
@@ -209,7 +209,7 @@ export default function Subscription() {
                 className={`mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                   isCurrent
                     ? 'bg-rose-50 text-rose-700'
-                    : 'bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow-md shadow-rose-600/20 hover:from-rose-700 hover:to-pink-700'
+                    : 'bg-gradient-to-r from-rose-700 to-rose-900 text-white shadow-md shadow-rose-600/20 hover:from-rose-800 hover:to-rose-950'
                 }`}
               >
                 {isCurrent ? 'Current plan' : !isPaid ? 'Free trial' : busyPlan === plan.id ? 'Opening secure checkout...' : `Upgrade to ${plan.name}`}

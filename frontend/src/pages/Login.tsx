@@ -49,12 +49,12 @@ export default function Login() {
       </div>
 
       {justVerified && (
-        <div role="status" className="mb-4 rounded-xl bg-green-50 p-3 text-sm font-medium text-green-800">
+        <div role="status" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-800">
           Email verified successfully — sign in below.
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">
+        <div role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-600">
           {error}
         </div>
       )}
@@ -108,7 +108,7 @@ export default function Login() {
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-700 to-rose-900 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Lock size={15} className="shrink-0" />
           {loading ? 'Signing in...' : 'Sign In'}

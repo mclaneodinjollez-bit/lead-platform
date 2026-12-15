@@ -29,9 +29,9 @@ export default function Conversations() {
 
   const statusColor = (s: string) => {
     const colors: Record<string, string> = {
-      open: 'bg-green-100 text-green-700', closed: 'bg-gray-100 text-gray-700',
-      pending: 'bg-yellow-100 text-yellow-700', bot: 'bg-blue-100 text-blue-700',
-      human: 'bg-purple-100 text-purple-700',
+      open: 'bg-rose-100 text-rose-700', closed: 'bg-gray-100 text-gray-700',
+      pending: 'bg-rose-100 text-rose-700', bot: 'bg-rose-100 text-rose-700',
+      human: 'bg-rose-100 text-rose-700',
     };
     return colors[s] || 'bg-gray-100 text-gray-700';
   };
@@ -47,7 +47,7 @@ export default function Conversations() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search conversations..."
-              className="h-10 w-full rounded-lg border border-gray-300 bg-white pl-10 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20"
+              className="h-10 w-full rounded-lg border border-gray-300 bg-white pl-10 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
             />
           </div>
           <button
@@ -72,7 +72,7 @@ export default function Conversations() {
               className="flex cursor-pointer flex-col gap-3 p-4 transition-colors hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-100 font-semibold text-green-700">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-100 font-semibold text-rose-700">
                   {(c.full_name || c.phone || '?')[0].toUpperCase()}
                 </div>
                 <div className="min-w-0">
@@ -85,7 +85,7 @@ export default function Conversations() {
                   {c.status}
                 </span>
                 {c.unread_count > 0 && (
-                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-green-600 px-1.5 text-xs font-medium text-white">
+                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-rose-600 px-1.5 text-xs font-medium text-white">
                     {c.unread_count}
                   </span>
                 )}

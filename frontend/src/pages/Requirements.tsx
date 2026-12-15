@@ -96,7 +96,7 @@ export default function Requirements() {
     return <FileText size={16} />;
   };
 
-  const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 disabled:bg-gray-50';
+  const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50';
 
   return (
     <div className="min-w-0">
@@ -112,7 +112,7 @@ export default function Requirements() {
               setActionError('');
               setShowCreate(true);
             }}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700"
           >
             <Plus size={16} className="shrink-0" /> New Requirement
           </button>
@@ -120,7 +120,7 @@ export default function Requirements() {
       </div>
 
       {actionError && (
-        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
           <span className="flex min-w-0 items-start gap-2">
             <XCircle size={16} className="mt-0.5 shrink-0" />
             <span className="min-w-0 break-words">{actionError}</span>
@@ -141,7 +141,7 @@ export default function Requirements() {
             <div key={r.id} className="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="shrink-0 rounded-lg bg-green-50 p-2 text-green-600">
+                  <div className="shrink-0 rounded-lg bg-rose-50 p-2 text-rose-600">
                     {categoryIcon(r.category)}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -157,7 +157,7 @@ export default function Requirements() {
                               href={r.download_url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="font-medium text-green-600 hover:underline"
+                              className="font-medium text-rose-600 hover:underline"
                             >
                               {r.file_name}
                             </a>
@@ -171,7 +171,7 @@ export default function Requirements() {
                       {(!Array.isArray(r.applies_to_products) || r.applies_to_products.length === 0) && (
                         <span>Products: All</span>
                       )}
-                      {r.is_active === false && <span className="font-medium text-amber-600">Inactive</span>}
+                      {r.is_active === false && <span className="font-medium text-rose-600">Inactive</span>}
                     </div>
                   </div>
                 </div>
@@ -198,14 +198,14 @@ export default function Requirements() {
                       type="button"
                       aria-label={`Delete ${r.title}`}
                       onClick={() => deleteReq(r.id)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-500 transition-colors hover:bg-red-50"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-rose-500 transition-colors hover:bg-rose-50"
                     >
                       <Trash2 size={16} />
                     </button>
                   </div>
                 )}
               </div>
-              {uploading === r.id && <p className="mt-2 text-xs text-blue-500">Uploading...</p>}
+              {uploading === r.id && <p className="mt-2 text-xs text-rose-500">Uploading...</p>}
             </div>
           ))}
         </div>
@@ -290,7 +290,7 @@ export default function Requirements() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="inline-flex h-10 items-center justify-center rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {creating ? 'Creating...' : 'Create'}
                 </button>

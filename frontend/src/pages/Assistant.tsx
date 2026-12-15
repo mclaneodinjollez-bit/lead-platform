@@ -44,7 +44,7 @@ const DEFAULT_COLLECT_FIELDS = [
 const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 const cardClass = 'w-full max-w-3xl space-y-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
-const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-rose-600 to-pink-600 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-rose-700 hover:to-pink-700 disabled:cursor-not-allowed disabled:opacity-50';
+const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-rose-700 to-rose-900 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 const emptyEditor = {
@@ -402,18 +402,18 @@ export default function Assistant() {
       </div>
 
       {!canEdit && (
-        <div className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
           You can view your assistant setup, but only administrators and sales managers can change it.
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 flex max-w-3xl items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="mb-4 flex max-w-3xl items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
           <XCircle size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
       )}
       {notice && (
-        <div role="status" className="mb-4 flex max-w-3xl items-start gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+        <div role="status" className="mb-4 flex max-w-3xl items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{notice}</span>
         </div>
@@ -459,12 +459,12 @@ export default function Assistant() {
               </button>
             )}
             {selected?.is_active && (
-              <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-green-50 px-3 text-xs font-semibold text-green-700">
-                <span className="h-2 w-2 rounded-full bg-green-500" /> Live now
+              <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-rose-50 px-3 text-xs font-semibold text-rose-700">
+                <span className="h-2 w-2 rounded-full bg-rose-500" /> Live now
               </span>
             )}
             {selected && canDelete && !selected.is_active && (
-              <button type="button" onClick={deleteAgent} disabled={Boolean(busy)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+              <button type="button" onClick={deleteAgent} disabled={Boolean(busy)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50">
                 <Trash2 size={15} className="shrink-0" /> Delete
               </button>
             )}
@@ -660,7 +660,7 @@ export default function Assistant() {
                     <ChevronDown size={15} />
                   </button>
                   {String(field.key || '').startsWith('custom_') && (
-                    <button type="button" aria-label="Remove question" disabled={!canEdit} onClick={() => removeCollectField(index)} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-red-600 hover:bg-red-50 disabled:opacity-40">
+                    <button type="button" aria-label="Remove question" disabled={!canEdit} onClick={() => removeCollectField(index)} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-rose-600 hover:bg-rose-50 disabled:opacity-40">
                       <Trash2 size={15} />
                     </button>
                   )}
@@ -744,7 +744,7 @@ export default function Assistant() {
                     />
                     On
                   </label>
-                  <button type="button" aria-label="Remove rule" disabled={!canEdit} onClick={() => setBotRules(botRules.filter((_, i) => i !== index))} className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-md text-red-600 hover:bg-red-50 disabled:opacity-40">
+                  <button type="button" aria-label="Remove rule" disabled={!canEdit} onClick={() => setBotRules(botRules.filter((_, i) => i !== index))} className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-md text-rose-600 hover:bg-rose-50 disabled:opacity-40">
                     <Trash2 size={15} />
                   </button>
                 </div>

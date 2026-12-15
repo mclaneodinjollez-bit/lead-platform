@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { firebaseConfigured, signInWithGoogleFirebase } from '../services/firebaseAuth';
 
 interface Props {
   mode: 'login' | 'register';
@@ -10,7 +11,7 @@ interface Props {
 
 function GoogleIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
       <path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.1 3.7-8.8z" />
       <path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.1-6.8-5l-3.9 3C3.3 21.3 7.3 24 12 24z" />
       <path fill="#FBBC05" d="M5.2 14.4c-.2-.7-.4-1.5-.4-2.4s.1-1.7.4-2.4l-3.9-3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l3.9-3z" />
@@ -19,22 +20,44 @@ function GoogleIcon() {
   );
 }
 
-// "Continue with Google" popup sign-in. Rendered only when the server has
-// Google OAuth keys configured (GET /api/auth/oauth-status).
+function friendlyFirebaseError(err: any): string {
+  const code = String(err?.code || '');
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Google sign-in window was closed. Try again when you are ready.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This domain is not authorized in Firebase yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'An account with this email already exists with a different sign-in method. Sign in with your password instead.';
+  }
+  return err?.response?.data?.error || err?.message || 'Google sign-in failed. Please try again.';
+}
+
+// "Continue with Google" — Firebase popup sign-in (preferred), falling back
+// to the backend OAuth popup when Firebase is not configured but Google
+// OAuth keys are. Always visible; shows a helpful caption until activated.
 export default function GoogleButton({ mode, onError, onSuccess }: Props) {
   const { loginWithToken } = useAuth();
-  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (firebaseConfigured) {
+      setOauthConfigured(true);
+      return;
+    }
     let alive = true;
     api
       .get('/auth/oauth-status')
       .then((res) => {
-        if (alive) setConfigured(Boolean(res.data?.google));
+        if (alive) setOauthConfigured(Boolean(res.data?.google));
       })
       .catch(() => {
-        if (alive) setConfigured(false);
+        if (alive) setOauthConfigured(false);
       });
     return () => {
       alive = false;
@@ -57,17 +80,37 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
     return () => window.removeEventListener('message', onMessage);
   }, [loginWithToken, onError, onSuccess]);
 
-  const start = () => {
-    if (configured === false) {
+  const start = async () => {
+    if (busy) return;
+
+    // Preferred path: Firebase popup + backend token verification.
+    if (firebaseConfigured) {
+      setBusy(true);
+      try {
+        const { idToken } = await signInWithGoogleFirebase();
+        const res = await api.post('/auth/firebase', { idToken, mode });
+        loginWithToken(String(res.data.token));
+        onSuccess?.();
+      } catch (err: any) {
+        onError?.(friendlyFirebaseError(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    // Fallback: backend OAuth redirect popup.
+    if (oauthConfigured === false) {
       onError?.(
-        'Google sign-in is not turned on yet. Use your email below — or ask the administrator to add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the server environment settings.'
+        'Google sign-in is not activated yet. Add the Firebase web key (VITE_FIREBASE_API_KEY) in Vercel env settings and redeploy, or add GOOGLE_CLIENT_ID/SECRET for OAuth.'
       );
       return;
     }
-    if (configured === null) {
+    if (oauthConfigured === null) {
       onError?.('Checking Google sign-in availability — try again in a moment.');
       return;
     }
+
     const popup = window.open(`/api/auth/google/start?mode=${mode}`, 'halo-google-auth', 'width=540,height=680');
     if (!popup) {
       onError?.('Your browser blocked the sign-in window. Allow pop-ups for this site and try again.');
@@ -82,20 +125,22 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
     }, 800);
   };
 
+  const activated = firebaseConfigured || oauthConfigured === true;
+
   return (
     <div className="space-y-2">
       <button
         type="button"
         onClick={start}
         disabled={busy}
-        className="flex w-full items-center justify-center gap-3 rounded-full border border-gray-200 bg-white px-4 py-3.5 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:border-gray-300 hover:shadow disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-3 rounded-full border border-gray-200 bg-white px-4 py-3.5 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:border-rose-200 hover:shadow disabled:cursor-not-allowed disabled:opacity-50"
       >
         <GoogleIcon />
         {busy ? 'Waiting for Google...' : mode === 'register' ? 'Sign up with Google' : 'Continue with Google'}
       </button>
-      {configured === false && (
+      {!activated && oauthConfigured !== null && (
         <p className="text-center text-[11px] leading-relaxed text-gray-400">
-          Google sign-in activates when the administrator adds the Google keys in Vercel env settings.
+          One click activates with your Firebase web key (VITE_FIREBASE_API_KEY) in Vercel env settings.
         </p>
       )}
     </div>
