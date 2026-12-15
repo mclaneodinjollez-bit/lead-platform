@@ -3,17 +3,21 @@ import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   LayoutDashboard, Users, MessageSquare, FileText, FolderOpen,
-  Calendar, Settings, ScrollText, LogOut, Menu, X, Shield
+  Calendar, Settings, ScrollText, LogOut, Menu, X, Shield, Bot, BookOpen, Crown
 } from 'lucide-react';
+import BotLogo from './BotLogo';
 
 const navItems = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/leads', icon: Users, label: 'Leads' },
   { to: '/conversations', icon: MessageSquare, label: 'Conversations' },
+  { to: '/assistant', icon: Bot, label: 'AI Assistant' },
+  { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base' },
   { to: '/requirements', icon: FileText, label: 'Requirements' },
   { to: '/documents', icon: FolderOpen, label: 'Documents' },
   { to: '/followups', icon: Calendar, label: 'Follow-ups' },
   { to: '/team', icon: Shield, label: 'Team' },
+  { to: '/subscription', icon: Crown, label: 'Subscription' },
   { to: '/settings', icon: Settings, label: 'Settings' },
   { to: '/audit', icon: ScrollText, label: 'Audit Logs' },
 ];
@@ -70,10 +74,11 @@ export default function Layout() {
             onClick={() => setSidebarOpen(false)}
             className="flex min-w-0 items-center gap-2.5 text-foreground hover:text-foreground"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-green-600 text-white">
-              <MessageSquare size={17} strokeWidth={2.4} />
+            <BotLogo size={36} className="shrink-0" />
+            <span className="min-w-0">
+              <span className="halo-display block truncate text-lg font-extrabold leading-tight tracking-tight">Halo Halo</span>
+              <span className="block truncate text-[10px] font-semibold uppercase tracking-widest text-slate-400">AI Lead Assistant</span>
             </span>
-            <span className="truncate text-lg font-bold tracking-tight">Lead Platform</span>
           </NavLink>
           <button
             type="button"
@@ -95,7 +100,7 @@ export default function Layout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-green-50 text-green-700'
+                    ? 'bg-gradient-to-r from-indigo-50 to-emerald-50 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-100'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`
               }
@@ -107,6 +112,17 @@ export default function Layout() {
         </nav>
 
         <div className="shrink-0 border-t border-border p-3">
+          <NavLink
+            to="/subscription"
+            onClick={() => setSidebarOpen(false)}
+            className="mb-3 block rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 p-3 text-white shadow-sm transition-opacity hover:opacity-95"
+          >
+            <span className="flex items-center gap-2 text-sm font-bold">
+              <Crown size={16} className="shrink-0" /> Halo Halo Premium
+            </span>
+            <span className="mt-0.5 block text-xs text-white/85">More leads, more agents, unlimited knowledge.</span>
+            <span className="mt-2 inline-block rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold">View plans</span>
+          </NavLink>
           <div className="flex items-center gap-3 px-1 py-1">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-green-100 text-sm font-semibold text-green-700">
               {user?.firstName?.[0]}{user?.lastName?.[0]}
@@ -140,10 +156,8 @@ export default function Layout() {
             <Menu size={22} />
           </button>
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-green-600 text-white">
-              <MessageSquare size={17} strokeWidth={2.4} />
-            </span>
-            <span className="truncate text-base font-bold tracking-tight sm:text-lg">Lead Platform</span>
+            <BotLogo size={34} className="shrink-0" />
+            <span className="halo-display truncate text-base font-extrabold tracking-tight sm:text-lg">Halo Halo</span>
           </div>
         </header>
 

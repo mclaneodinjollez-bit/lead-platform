@@ -39,6 +39,14 @@ export const config = {
   microsoftClientId: process.env.MICROSOFT_CLIENT_ID || '',
   microsoftClientSecret: process.env.MICROSOFT_CLIENT_SECRET || '',
   microsoftTenantId: process.env.MICROSOFT_TENANT_ID || 'common',
+
+  // Subscriptions (Stripe). Optional: without a secret key the Subscription
+  // page shows plans but checkout is disabled with a clear message.
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
+  stripePriceStarter: process.env.STRIPE_PRICE_STARTER || '',
+  stripePriceGrowth: process.env.STRIPE_PRICE_GROWTH || '',
+  stripePricePro: process.env.STRIPE_PRICE_PRO || '',
 };
 
 export default config;

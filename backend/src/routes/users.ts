@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole } from '../middleware/auth';
+import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole, requireActiveSubscription } from '../middleware/auth';
 import pool from '../db/connection';
 import auditLog from '../utils/audit';
 import { hashPassword } from '../utils/crypto';
@@ -36,7 +36,7 @@ const inviteSchema = z.object({
   phone: z.string().trim().max(30).optional(),
 });
 
-router.post('/invite', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+router.post('/invite', requireRole('admin', 'sales_manager'), requireActiveSubscription, async (req: AuthRequest, res) => {
   const parsed = parseBody(inviteSchema, req.body);
   if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   try {

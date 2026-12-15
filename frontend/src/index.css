@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -87,6 +88,23 @@
 
   .scrollbar-none::-webkit-scrollbar {
     display: none;
+  }
+
+  .halo-float {
+    animation: halo-float 5s ease-in-out infinite;
+  }
+
+  .halo-float-slow {
+    animation: halo-float 7s ease-in-out infinite;
+  }
+
+  @keyframes halo-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+
+  .halo-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
   }
 }
 

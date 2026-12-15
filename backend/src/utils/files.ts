@@ -5,6 +5,10 @@ const ALLOWED_EXTENSIONS = new Set([
   'pdf', 'txt', 'csv', 'rtf',
   'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
   'zip',
+  // Knowledge base media
+  'mp4', 'webm', 'mov', 'm4v',
+  'mp3', 'wav', 'ogg', 'm4a',
+  'json', 'md',
 ]);
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -17,6 +21,10 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/vnd.ms-powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/zip', 'application/x-zip-compressed',
+  // Knowledge base media
+  'video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v',
+  'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/mp4', 'audio/aac',
+  'application/json', 'text/markdown',
 ]);
 
 export function uploadExtension(filename: string): string {
@@ -33,7 +41,7 @@ export function uploadError(file: { originalname?: string; mimetype?: string } |
   if (!ext && !mime) return 'The file type could not be checked.';
   if (ext) {
     if (!ALLOWED_EXTENSIONS.has(ext)) {
-      return 'This file type is not allowed. Upload an image, PDF, Office document, text/CSV file or ZIP.';
+      return 'This file type is not allowed. Upload an image, PDF, Office document, text/CSV file, video, audio or ZIP.';
     }
     return null;
   }

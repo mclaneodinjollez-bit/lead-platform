@@ -170,4 +170,22 @@ export async function getEmailService(tenantId: string): Promise<EmailService | 
   return new EmailService(settings);
 }
 
+// Platform-level sender from environment variables (SMTP_HOST/PORT/USER/PASS/FROM).
+// Used for account emails such as password resets when a tenant has no mail yet.
+export function getPlatformEmailService(): EmailService | null {
+  const host = process.env.SMTP_HOST || '';
+  const user = process.env.SMTP_USER || '';
+  const pass = process.env.SMTP_PASSWORD || '';
+  if (!host || !user || !pass) return null;
+  return new EmailService({
+    smtp_host: host,
+    smtp_port: process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587,
+    smtp_secure: process.env.SMTP_SECURE === 'true',
+    smtp_user: user,
+    smtp_password: pass,
+    smtp_from_name: process.env.SMTP_FROM_NAME || 'Halo Halo',
+    smtp_from_email: process.env.SMTP_FROM_EMAIL || user,
+  });
+}
+
 export default EmailService;

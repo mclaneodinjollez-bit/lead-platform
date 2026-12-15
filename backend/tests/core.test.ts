@@ -29,6 +29,14 @@ import {
   DEFAULT_COLLECT_FIELDS,
 } from '../src/utils/bot-config';
 import { parseExtractionJson } from '../src/services/ai';
+import { PLANS, planById, subscriptionBlockReason, PAID_PLAN_IDS } from '../src/services/subscription';
+import {
+  AGENT_ROLE_PRESETS,
+  agentRoleById,
+  normalizeAgentConfig,
+  agentConfigFromSettings,
+  agentConfigToSettingsFields,
+} from '../src/utils/agents';
 import { z } from 'zod';
 
 test('phone numbers are normalized to digits only', () => {
@@ -369,4 +377,94 @@ test('extraction JSON parsing tolerates fences and prose', () => {
   assert.equal(parseExtractionJson(undefined), null);
   assert.equal(parseExtractionJson('[1,2]'), null);
   assert.equal(parseExtractionJson('{broken'), null);
+});
+
+test('subscription plans, trial and blocking rules behave', () => {
+  assert.deepEqual(PAID_PLAN_IDS, ['starter', 'growth', 'pro']);
+  assert.equal(planById('growth')?.priceMonthly, 49);
+  assert.equal(planById('nope'), null);
+  assert.equal(PLANS.find((p) => p.id === 'pro')?.limits.leads, null);
+
+  const now = new Date('2026-12-15T00:00:00Z');
+  // Legacy tenants are never blocked.
+  assert.equal(subscriptionBlockReason({ plan_status: 'none' }, now), null);
+  assert.equal(subscriptionBlockReason(null, now), null);
+  // Active trial and paid plans pass.
+  assert.equal(subscriptionBlockReason({ plan_status: 'trial', trial_ends_at: '2026-12-20T00:00:00Z' }, now), null);
+  assert.equal(subscriptionBlockReason({ plan_status: 'active', current_period_end: '2027-01-01T00:00:00Z' }, now), null);
+  // Expired trial blocks.
+  assert.match(
+    subscriptionBlockReason({ plan_status: 'trial', trial_ends_at: '2026-12-01T00:00:00Z' }, now) || '',
+    /trial has ended/i
+  );
+  // Cancelled after period end blocks; within period passes.
+  assert.equal(subscriptionBlockReason({ plan_status: 'cancelled', current_period_end: '2026-12-20T00:00:00Z' }, now), null);
+  assert.match(
+    subscriptionBlockReason({ plan_status: 'cancelled', current_period_end: '2026-12-01T00:00:00Z' }, now) || '',
+    /no longer active/i
+  );
+  // Past due: 3-day grace, then blocks.
+  assert.equal(subscriptionBlockReason({ plan_status: 'past_due', current_period_end: '2026-12-13T00:00:00Z' }, now), null);
+  assert.match(
+    subscriptionBlockReason({ plan_status: 'past_due', current_period_end: '2026-12-01T00:00:00Z' }, now) || '',
+    /payment failed/i
+  );
+});
+
+test('agent presets and config normalization are tenant-safe', () => {
+  assert.ok(AGENT_ROLE_PRESETS.length >= 5);
+  assert.equal(agentRoleById('sales')?.label, 'Sales Agent');
+  assert.equal(agentRoleById('booking')?.config.mode, 'conversational');
+  assert.equal(agentRoleById('unknown'), null);
+
+  const normalized = normalizeAgentConfig({
+    assistantName: '  Sofia ',
+    tone: 'bogus',
+    language: '',
+    mode: 'conversational',
+    welcomeMessage: 'Hi!',
+    systemPrompt: 'Be helpful',
+    extractEnabled: false,
+    handoffKeywords: ['Human', 'human', ' Agent '],
+    model: 'gpt-4o',
+    temperature: 9,
+    maxTokens: 10,
+    apiKey: 'should-be-dropped',
+    evil: { nested: true },
+  });
+  assert.equal(normalized.assistantName, 'Sofia');
+  assert.equal(normalized.tone, 'friendly');
+  assert.equal(normalized.language, 'auto');
+  assert.equal(normalized.temperature, 2);
+  assert.equal(normalized.maxTokens, 50);
+  assert.deepEqual(normalized.handoffKeywords, ['human', 'agent']);
+  assert.equal((normalized as any).apiKey, undefined);
+  assert.equal((normalized as any).evil, undefined);
+
+  const fromSettings = agentConfigFromSettings({
+    bot_assistant_name: 'Max',
+    bot_tone: 'formal',
+    ai_system_prompt: 'Old prompt',
+    ai_temperature: 0.3,
+    bot_handoff_keywords: ['manager'],
+  });
+  assert.equal(fromSettings.assistantName, 'Max');
+  assert.equal(fromSettings.systemPrompt, 'Old prompt');
+  assert.deepEqual(fromSettings.handoffKeywords, ['manager']);
+
+  const fields = agentConfigToSettingsFields(normalized);
+  assert.equal(fields.bot_assistant_name, 'Sofia');
+  assert.equal(fields.ai_model, 'gpt-4o');
+  assert.equal(fields.bot_extract_enabled, false);
+});
+
+test('knowledge media uploads are allowed while active content stays blocked', () => {
+  assert.equal(uploadError({ originalname: 'price-list.pdf', mimetype: 'application/pdf' }), null);
+  assert.equal(uploadError({ originalname: 'product-photo.PNG', mimetype: 'image/png' }), null);
+  assert.equal(uploadError({ originalname: 'training.mp4', mimetype: 'video/mp4' }), null);
+  assert.equal(uploadError({ originalname: 'call-recording.mp3', mimetype: 'audio/mpeg' }), null);
+  assert.equal(uploadError({ originalname: 'tour.webm', mimetype: 'video/webm' }), null);
+  assert.ok(uploadError({ originalname: 'page.html', mimetype: 'text/html' }));
+  assert.ok(uploadError({ originalname: 'icon.svg', mimetype: 'image/svg+xml' }));
+  assert.ok(uploadError({ originalname: 'clip.exe', mimetype: 'application/octet-stream' }));
 });

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import pool from '../db/connection';
 import config from '../config';
+import { subscriptionBlockReason } from '../services/subscription';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -96,4 +97,26 @@ export function requireTenant(req: AuthRequest, res: Response, next: NextFunctio
     return res.status(400).json({ error: 'Tenant context required' });
   }
   next();
+}
+
+// Blocks plan-gated writes (creating leads, agents, invites, knowledge) when a
+// trial has ended or a subscription lapsed. Legacy tenants with no plan
+// status ('none') are never blocked.
+export async function requireActiveSubscription(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    const tenantId = (req as any).tenantId;
+    if (!tenantId) return next();
+    const result = await pool.query(
+      'SELECT plan, plan_status, trial_ends_at, current_period_end FROM tenants WHERE id = $1',
+      [tenantId]
+    );
+    const reason = subscriptionBlockReason(result.rows[0]);
+    if (reason) {
+      return res.status(403).json({ error: reason, code: 'subscription_required' });
+    }
+    next();
+  } catch (err) {
+    console.error('Subscription check failed:', err);
+    next();
+  }
 }

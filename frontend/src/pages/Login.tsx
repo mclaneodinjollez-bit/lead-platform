@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import AuthShell from '../components/AuthShell';
+import GoogleButton from '../components/GoogleButton';
+import BotLogo from '../components/BotLogo';
 import api from '../api/client';
-import { MessageSquare } from 'lucide-react';
+import { Lock } from 'lucide-react';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -33,70 +36,91 @@ export default function Login() {
     }
   };
 
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20';
+
   return (
-    <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-gradient-to-br from-green-50 to-green-100 px-4 py-8 sm:px-6 sm:py-12">
-      <div className="w-full max-w-md rounded-2xl border border-green-100 bg-white p-6 shadow-xl sm:p-8">
-        <div className="mb-8 text-center">
-          <div className="mb-5 inline-flex items-center gap-2.5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-600 text-white shadow-sm">
-              <MessageSquare size={22} strokeWidth={2.4} />
-            </span>
-            <span className="text-xl font-bold tracking-tight text-gray-900">Lead Platform</span>
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900">Welcome Back</h1>
-          <p className="mt-2 text-sm text-gray-500">Sign in to your account</p>
+    <AuthShell>
+      <div className="mb-7 text-center lg:text-left">
+        <div className="mb-4 flex items-center justify-center gap-2.5 lg:hidden">
+          <BotLogo size={44} />
+          <span className="halo-display text-xl font-extrabold tracking-tight text-gray-900">Halo Halo</span>
         </div>
-
-        {error && (
-          <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20"
-            />
-          </div>
-          <div>
-            <label htmlFor="login-password" className="mb-1 block text-sm font-medium text-gray-700">Password</label>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-green-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:opacity-50"
-          >
-            {loading ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
-
-        {needsSetup ? (
-          <p className="mt-6 text-center text-sm text-gray-500">
-            Setting up for the first time? <Link to="/register" className="font-medium text-green-600 hover:underline">Create the owner account</Link>
-          </p>
-        ) : (
-          <p className="mt-6 text-center text-sm text-gray-500">
-            New team members are added by an administrator from the Team page.
-          </p>
-        )}
+        <h1 className="halo-display text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">Welcome back</h1>
+        <p className="mt-2 text-sm text-gray-500">
+          Sign in to continue the conversations your assistant started for you.
+        </p>
       </div>
-    </div>
+
+      {error && (
+        <div role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">
+          {error}
+        </div>
+      )}
+
+      <GoogleButton mode="login" onError={(m) => setError(m)} onSuccess={() => navigate('/')} />
+
+      <div className="my-5 flex items-center gap-3 text-xs text-gray-400">
+        <span className="h-px flex-1 bg-gray-200" />
+        or continue with email
+        <span className="h-px flex-1 bg-gray-200" />
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
+          <input
+            id="login-email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@yourbusiness.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">Password</label>
+            <Link to="/forgot-password" className="text-xs font-semibold text-indigo-600 hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+          <input
+            id="login-password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Your password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className={inputClass}
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={loading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Lock size={15} className="shrink-0" />
+          {loading ? 'Signing in...' : 'Sign In'}
+        </button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-gray-500">
+        {needsSetup ? (
+          <>
+            Setting up Halo Halo for the first time?{' '}
+            <Link to="/register" className="font-semibold text-indigo-600 hover:underline">Create the owner account</Link>
+          </>
+        ) : (
+          <>
+            New to Halo Halo?{' '}
+            <Link to="/register" className="font-semibold text-indigo-600 hover:underline">Create your workspace</Link>
+            <span className="mt-1 block text-xs text-gray-400">Team members only need the invitation from your admin.</span>
+          </>
+        )}
+      </p>
+    </AuthShell>
   );
 }

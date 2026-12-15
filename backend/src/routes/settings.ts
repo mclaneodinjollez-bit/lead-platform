@@ -339,7 +339,7 @@ router.post('/test/:channel', requireRole('admin', 'sales_manager'), async (req:
       }
       await service.verify();
       if (to) {
-        await service.sendEmail(to, 'Lead platform test', '<p>This is a test message. Your email settings work.</p>');
+        await service.sendEmail(to, 'Halo Halo test', '<p>This is a test message. Your email settings work.</p>');
       }
       await auditLog({ tenantId, userId: req.user!.id, action: 'settings.integration_tested', entityType: 'tenant_settings', entityId: tenantId, details: { channel } });
       return res.json({

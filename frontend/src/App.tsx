@@ -3,6 +3,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
 import LeadDetail from './pages/LeadDetail';
@@ -13,6 +15,9 @@ import Settings from './pages/Settings';
 import Documents from './pages/Documents';
 import FollowUps from './pages/FollowUps';
 import Team from './pages/Team';
+import Assistant from './pages/Assistant';
+import Knowledge from './pages/Knowledge';
+import Subscription from './pages/Subscription';
 import AuditLogs from './pages/AuditLogs';
 import Layout from './components/Layout';
 
@@ -35,6 +40,8 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/register" element={user ? <Navigate to="/" replace /> : <Register />} />
+      <Route path="/forgot-password" element={user ? <Navigate to="/" replace /> : <ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route index element={<Dashboard />} />
         <Route path="leads" element={<Leads />} />
@@ -42,6 +49,9 @@ function AppRoutes() {
         <Route path="conversations" element={<Conversations />} />
         <Route path="conversations/:id" element={<ConversationDetail />} />
         <Route path="requirements" element={<Requirements />} />
+        <Route path="assistant" element={<Assistant />} />
+        <Route path="knowledge" element={<Knowledge />} />
+        <Route path="subscription" element={<Subscription />} />
         <Route path="documents" element={<Documents />} />
         <Route path="followups" element={<FollowUps />} />
         <Route path="team" element={<Team />} />

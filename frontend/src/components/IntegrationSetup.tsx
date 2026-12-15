@@ -909,6 +909,57 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           platform tests the connection and saves it securely for you.
         </p>
 
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Connection overview">
+          {[
+            {
+              href: '#integration-whatsapp',
+              icon: MessageCircle,
+              iconClasses: 'bg-green-500 text-white',
+              label: 'WhatsApp',
+              connected: whatsappConnected,
+              detail: whatsappConnected
+                ? String(settings?.whatsapp_connected_account || 'Connected')
+                : 'Scan a QR code to connect',
+              statusClasses: whatsappConnected ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600',
+            },
+            {
+              href: '#integration-email',
+              icon: Mail,
+              iconClasses: 'bg-blue-600 text-white',
+              label: 'Email',
+              connected: emailConnected,
+              detail: emailConnected ? emailAccount || 'Connected' : 'Sign in or use an app password',
+              statusClasses: emailConnected ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600',
+            },
+            {
+              href: '#integration-sms',
+              icon: Smartphone,
+              iconClasses: 'bg-amber-400 text-amber-900',
+              label: 'SMS',
+              connected: smsConfigured,
+              detail: smsConfigured ? 'Configured' : 'Optional — follow-ups by SMS',
+              statusClasses: smsConfigured ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600',
+            },
+          ].map((item) => (
+            <a
+              key={item.label}
+              href={item.href}
+              className="flex items-center gap-3 rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
+            >
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${item.iconClasses}`}>
+                <item.icon size={19} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-gray-900">{item.label}</span>
+                <span className="block truncate text-xs text-gray-500">{item.detail}</span>
+              </span>
+              <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${item.statusClasses}`}>
+                {item.connected ? 'Connected' : 'Set up'}
+              </span>
+            </a>
+          ))}
+        </div>
+
         {!canEdit && (
           <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
             Only an administrator can connect, test or disconnect integrations.
@@ -922,7 +973,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
         {/* ============================== WHATSAPP ============================== */}
         {whatsappChannel && (
-          <section className={cardClass} aria-label="WhatsApp connection">
+          <section id="integration-whatsapp" className={`${cardClass} scroll-mt-6`} aria-label="WhatsApp connection">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-600">
@@ -1007,6 +1058,11 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
             {waMethod === 'evolution' && (
               <div className="mt-4 rounded-lg border border-gray-200 p-3 sm:p-4">
+                <ol className="mb-3 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-gray-600">
+                  {['1. Connect', '2. Scan QR code', '3. You are live'].map((step) => (
+                    <li key={step} className="rounded-full bg-green-50 px-2 py-1.5 text-green-800">{step}</li>
+                  ))}
+                </ol>
                 <p className="text-sm text-gray-600">
                   Click connect and scan the QR code with the business phone in WhatsApp &gt; Linked devices &gt; Link a
                   device. The webhook is set up automatically.
@@ -1209,7 +1265,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
         {/* ================================ EMAIL =============================== */}
         {emailChannel && (
-          <section className={cardClass} aria-label="Email connection">
+          <section id="integration-email" className={`${cardClass} scroll-mt-6`} aria-label="Email connection">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600">
@@ -1249,6 +1305,13 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               </div>
             )}
 
+            {oauthAvailable && (
+              <ol className="mb-4 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-gray-600">
+                {['1. Sign in', '2. Approve access', '3. You are live'].map((step) => (
+                  <li key={step} className="rounded-full bg-blue-50 px-2 py-1.5 text-blue-800">{step}</li>
+                ))}
+              </ol>
+            )}
             {oauthAvailable ? (
               <div className="mt-5">
                 <p className={labelClass}>One-click sign in</p>
@@ -1452,7 +1515,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
         {/* ================================= SMS =============================== */}
         {smsChannel && (
-          <section className={cardClass} aria-label="SMS connection">
+          <section id="integration-sms" className={`${cardClass} scroll-mt-6`} aria-label="SMS connection">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600">

@@ -300,7 +300,7 @@ router.post('/email/connect', requireRole('admin'), async (req: AuthRequest, res
     const service = new EmailService(candidate);
     await service.verify();
     if (data.test_to) {
-      await service.sendEmail(data.test_to, 'Lead platform test', '<p>This is a test message. Your email settings work.</p>');
+      await service.sendEmail(data.test_to, 'Halo Halo test', '<p>This is a test message. Your email settings work.</p>');
     }
 
     await updateTenantSettings(tenantId, {

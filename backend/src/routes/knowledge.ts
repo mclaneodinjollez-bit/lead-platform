@@ -1,14 +1,28 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole } from '../middleware/auth';
+import multer from 'multer';
+import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole, requireActiveSubscription } from '../middleware/auth';
 import pool from '../db/connection';
 import auditLog from '../utils/audit';
 import { isUuid, parseBody } from '../utils/validation';
+import { uploadError } from '../utils/files';
+import { signFilePath } from '../utils/file-links';
 
 const router = Router();
 router.use(authenticate);
 router.use(tenantScope);
 router.use(requireTenant);
+
+// Knowledge files (PDF, images, video, audio, docs) are stored as blobs like
+// other uploads; 25MB cap for media.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
+
+function withDownloadUrl(row: any) {
+  return {
+    ...row,
+    download_url: row.file_id ? signFilePath(`/api/files/${row.file_id}`, 7 * 24 * 3600) : null,
+  };
+}
 
 const knowledgeSchema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(150),
@@ -26,13 +40,13 @@ router.get('/', async (req: AuthRequest, res) => {
       'SELECT * FROM knowledge_items WHERE tenant_id = $1 ORDER BY sort_order, created_at',
       [tenantId]
     );
-    res.json(result.rows);
+    res.json(result.rows.map(withDownloadUrl));
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.post('/', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+router.post('/', requireRole('admin', 'sales_manager'), requireActiveSubscription, async (req: AuthRequest, res) => {
   const parsed = parseBody(knowledgeSchema, req.body);
   if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   try {
@@ -50,7 +64,49 @@ router.post('/', requireRole('admin', 'sales_manager'), async (req: AuthRequest,
   }
 });
 
-router.put('/:id', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+// Upload a knowledge file (PDF, image, video, audio, document).
+// The optional notes text tells the assistant what the file contains.
+router.post('/upload', requireRole('admin', 'sales_manager'), requireActiveSubscription, upload.single('file'), async (req: AuthRequest, res) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    const invalid = uploadError(req.file);
+    if (invalid) return res.status(400).json({ error: invalid });
+
+    const title = String(req.body?.title || '').trim().slice(0, 150) || req.file.originalname.replace(/\.[^.]+$/, '').slice(0, 150);
+    const category = String(req.body?.category || '').trim().slice(0, 50) || null;
+    const notes = String(req.body?.content || '').trim().slice(0, 5000);
+    const content =
+      notes ||
+      `Uploaded ${req.file.mimetype || 'file'} named "${req.file.originalname}". The assistant may reference this file when relevant.`;
+    const isActive = String(req.body?.is_active || 'true') !== 'false';
+
+    const blob = await pool.query(
+      `INSERT INTO file_blobs (tenant_id, name, mime_type, file_size, data)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [tenantId, req.file.originalname, req.file.mimetype, req.file.size, req.file.buffer]
+    );
+
+    const result = await pool.query(
+      `INSERT INTO knowledge_items (tenant_id, title, category, content, is_active, kind, file_id, file_name, mime_type)
+       VALUES ($1, $2, $3, $4, $5, 'file', $6, $7, $8) RETURNING *`,
+      [tenantId, title, category, content, isActive, blob.rows[0].id, req.file.originalname, req.file.mimetype]
+    );
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'knowledge.file_uploaded',
+      entityType: 'knowledge_item',
+      entityId: result.rows[0].id,
+      details: { file_name: req.file.originalname, mime_type: req.file.mimetype },
+    });
+    res.status(201).json(withDownloadUrl(result.rows[0]));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/:id', requireRole('admin', 'sales_manager'), requireActiveSubscription, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
   if (!isUuid(id)) return res.status(404).json({ error: 'Knowledge item not found' });
   const parsed = parseBody(knowledgeSchema, req.body);
@@ -77,11 +133,13 @@ router.delete('/:id', requireRole('admin', 'sales_manager'), async (req: AuthReq
   if (!isUuid(id)) return res.status(404).json({ error: 'Knowledge item not found' });
   try {
     const tenantId = (req as any).tenantId;
-    const result = await pool.query(
-      'DELETE FROM knowledge_items WHERE id = $1 AND tenant_id = $2 RETURNING id',
-      [id, tenantId]
-    );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Knowledge item not found' });
+    const found = await pool.query('SELECT file_id FROM knowledge_items WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Knowledge item not found' });
+    await pool.query('DELETE FROM knowledge_items WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
+    const fileId = found.rows[0].file_id;
+    if (fileId) {
+      await pool.query('DELETE FROM file_blobs WHERE id = $1 AND tenant_id = $2', [fileId, tenantId]).catch(() => {});
+    }
     await auditLog({ tenantId, userId: req.user!.id, action: 'knowledge.deleted', entityType: 'knowledge_item', entityId: id });
     res.json({ message: 'Knowledge item deleted' });
   } catch (err: any) {

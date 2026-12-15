@@ -43,7 +43,7 @@ async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: str
     // so the bot still works before the migration has run.
     pool
       .query(
-        `SELECT title, category, content FROM knowledge_items
+        `SELECT title, category, content, kind, file_name, mime_type FROM knowledge_items
          WHERE tenant_id = $1 AND is_active = true ORDER BY sort_order, created_at LIMIT 30`,
         [tenantId]
       )
@@ -71,7 +71,11 @@ async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: str
   let usedChars = 0;
   const knowledgeLines: string[] = [];
   for (const item of knowledgeRes.rows as any[]) {
-    const line = `- ${item.category ? `[${item.category}] ` : ''}${item.title}: ${String(item.content || '').slice(0, 1200)}`;
+    const fileNote =
+      item.kind === 'file'
+        ? ` (file: ${String(item.file_name || 'uploaded file')}, type: ${String(item.mime_type || 'file')})`
+        : '';
+    const line = `- ${item.category ? `[${item.category}] ` : ''}${item.title}${fileNote}: ${String(item.content || '').slice(0, 1200)}`;
     if (usedChars + line.length > 7000) break;
     usedChars += line.length;
     knowledgeLines.push(line);

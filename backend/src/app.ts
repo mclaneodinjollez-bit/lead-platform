@@ -19,6 +19,8 @@ import fileRoutes from './routes/files';
 import userRoutes from './routes/users';
 import integrationRoutes from './routes/integrations';
 import knowledgeRoutes from './routes/knowledge';
+import agentRoutes from './routes/agents';
+import subscriptionRoutes from './routes/subscription';
 
 const app = express();
 
@@ -69,7 +71,7 @@ function safeEqual(a: string, b: string): boolean {
 
 // Health check
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString(), service: 'lead-platform' });
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), service: 'halo-halo' });
 });
 
 // Daily/serverless cron: send due follow-ups. Requires CRON_SECRET in production.
@@ -160,6 +162,8 @@ app.use('/api/integrations', integrationRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/knowledge', knowledgeRoutes);
+app.use('/api/agents', agentRoutes);
+app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/users', userRoutes);
 
 // Error handler

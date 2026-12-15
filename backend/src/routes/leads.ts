@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole } from '../middleware/auth';
+import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole, requireActiveSubscription } from '../middleware/auth';
 import pool from '../db/connection';
 import auditLog from '../utils/audit';
 import { normalizePhone } from '../utils/phone';
@@ -225,7 +225,7 @@ const createLeadSchema = z.object({
 });
 
 // Create lead (manual or imported)
-router.post('/', requireRole('admin', 'sales_manager', 'sales_rep'), async (req: AuthRequest, res) => {
+router.post('/', requireRole('admin', 'sales_manager', 'sales_rep'), requireActiveSubscription, async (req: AuthRequest, res) => {
   const parsed = parseBody(createLeadSchema, req.body);
   if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   try {

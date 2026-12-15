@@ -410,6 +410,38 @@ CREATE TABLE IF NOT EXISTS knowledge_items (
 );
 CREATE INDEX IF NOT EXISTS idx_knowledge_tenant ON knowledge_items(tenant_id, sort_order, created_at);
 
+-- UPGRADE: Halo Halo premium platform (agents, subscriptions, password recovery, knowledge files).
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS plan VARCHAR(20) DEFAULT 'free';
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS plan_status VARCHAR(20) DEFAULT 'none';
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS current_period_end TIMESTAMPTZ;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS stripe_customer_id VARCHAR(255);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_expires_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(20) DEFAULT 'password';
+
+ALTER TABLE knowledge_items ADD COLUMN IF NOT EXISTS kind VARCHAR(20) DEFAULT 'text';
+ALTER TABLE knowledge_items ADD COLUMN IF NOT EXISTS file_id UUID;
+ALTER TABLE knowledge_items ADD COLUMN IF NOT EXISTS file_name VARCHAR(255);
+ALTER TABLE knowledge_items ADD COLUMN IF NOT EXISTS mime_type VARCHAR(150);
+
+-- AI agents: named assistant configurations (Botpress-style). One active per tenant;
+-- activating an agent copies its config into tenant_settings used by the bot engine.
+CREATE TABLE IF NOT EXISTS bot_agents (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    role VARCHAR(40) DEFAULT 'sales',
+    is_active BOOLEAN DEFAULT FALSE,
+    config JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_bot_agents_tenant ON bot_agents(tenant_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_agents_one_active
+    ON bot_agents(tenant_id) WHERE is_active;
+
 -- Allow SMS as a follow-up channel
 ALTER TABLE follow_ups DROP CONSTRAINT IF EXISTS follow_ups_channel_check;
 ALTER TABLE follow_ups ADD CONSTRAINT follow_ups_channel_check CHECK (channel IN ('whatsapp','email','sms','both'));
