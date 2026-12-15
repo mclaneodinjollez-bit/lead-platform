@@ -47,6 +47,17 @@ const cardClass = 'w-full max-w-3xl space-y-4 rounded-xl border border-gray-100 
 const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-emerald-700 to-emerald-900 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-emerald-800 hover:to-emerald-950 disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
+const FALLBACK_PROVIDER_PRESETS = [
+  { id: 'groq', label: 'Groq (free tier)', tagline: 'Very fast free inference, no card required (rate-limited). Currently free: Qwen 3.8 27B and GPT-OSS models.', baseUrl: 'https://api.groq.com/openai/v1', defaultModel: 'qwen/qwen3.8-27b', keyLabel: 'Groq API key', signupUrl: 'https://console.groq.com/keys' },
+  { id: 'openrouter', label: 'OpenRouter (free models)', tagline: 'One key, many models. The free router auto-picks a current $0 model; or type a specific one such as liquid/lfm-3-1.7b:free.', baseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'openrouter/free', keyLabel: 'OpenRouter API key', signupUrl: 'https://openrouter.ai/keys' },
+  { id: 'gemini', label: 'Google Gemini (free tier)', tagline: 'Gemini Flash free tier from AI Studio. Note: free-tier prompts may be used by Google to improve its products.', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', defaultModel: 'gemini-3.8-flash', keyLabel: 'Gemini API key', signupUrl: 'https://aistudio.google.com/apikey' },
+  { id: 'ollama', label: 'Ollama (local, free)', tagline: 'Run models on your own machine or VPS: qwen3:8b, qwen2.5:7b, lfm2.5:8b, lfm3:1.7b. On Vercel, use a public tunnel URL instead of localhost.', baseUrl: 'http://localhost:11434/v1', defaultModel: 'qwen3:8b', keyLabel: 'API key (usually blank)', signupUrl: 'https://ollama.com/download' },
+  { id: 'lmstudio', label: 'LM Studio (local, free)', tagline: 'Point at the LM Studio local server on your machine/VPS and type the model you loaded.', baseUrl: 'http://localhost:1234/v1', defaultModel: '', keyLabel: 'API key (usually blank)', signupUrl: 'https://lmstudio.ai' },
+  { id: 'openai', label: 'OpenAI', tagline: 'OpenAI models with your own key.', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini', keyLabel: 'API key', signupUrl: 'https://platform.openai.com/api-keys' },
+  { id: 'dify', label: 'Dify', tagline: 'Chat app hosted in Dify with its own knowledge base.', baseUrl: 'https://api.dify.ai/v1', defaultModel: '', keyLabel: 'Dify app API key', signupUrl: 'https://cloud.dify.ai' },
+  { id: 'custom', label: 'Custom endpoint', tagline: 'Any OpenAI-compatible chat completions endpoint.', baseUrl: '', defaultModel: '', keyLabel: 'API key', signupUrl: null },
+];
+
 const emptyEditor = {
   name: '',
   role: 'sales',
@@ -101,8 +112,10 @@ export default function Assistant() {
   const [busy, setBusy] = useState<string | null>(null);
   const [showPresets, setShowPresets] = useState(false);
 
-  const [provider, setProvider] = useState({ ai_provider: 'openai', ai_api_url: '', ai_api_key: '' });
+  const [provider, setProvider] = useState({ ai_provider: 'openai', ai_api_url: '', ai_api_key: '', ai_model: '' });
   const [providerKeyMasked, setProviderKeyMasked] = useState(false);
+  const [providerPresets, setProviderPresets] = useState<any[]>(FALLBACK_PROVIDER_PRESETS);
+  const [platformFreeAvailable, setPlatformFreeAvailable] = useState(false);
   const [optoutText, setOptoutText] = useState('');
   const [collectFields, setCollectFields] = useState<any[]>(DEFAULT_COLLECT_FIELDS);
   const [botRules, setBotRules] = useState<any[]>([]);
@@ -114,10 +127,11 @@ export default function Assistant() {
 
   const load = async () => {
     try {
-      const [agentsRes, rolesRes, settingsRes] = await Promise.all([
+      const [agentsRes, rolesRes, settingsRes, providersRes] = await Promise.all([
         api.get('/agents'),
         api.get('/agents/roles'),
         api.get('/settings'),
+        api.get('/settings/ai-providers').catch(() => null),
       ]);
       const list: Agent[] = Array.isArray(agentsRes.data) ? agentsRes.data : [];
       setAgents(list);
@@ -127,7 +141,10 @@ export default function Assistant() {
         ai_provider: s.ai_provider || 'openai',
         ai_api_url: s.ai_api_url || '',
         ai_api_key: '',
+        ai_model: s.ai_model || '',
       });
+      if (providersRes?.data?.presets?.length) setProviderPresets(providersRes.data.presets);
+      setPlatformFreeAvailable(Boolean(providersRes?.data?.platformFree?.available));
       setProviderKeyMasked(s.ai_api_key === MASK);
       setOptoutText(Array.isArray(s.optout_keywords) ? s.optout_keywords.join(', ') : '');
       setCollectFields(
@@ -252,6 +269,19 @@ export default function Assistant() {
     }
   };
 
+  const selectedPreset =
+    providerPresets.find((p: any) => p.id === provider.ai_provider) || providerPresets[0] || null;
+
+  const applyProviderPreset = (presetId: string) => {
+    const preset = providerPresets.find((p: any) => p.id === presetId);
+    setProvider((prev) => ({
+      ...prev,
+      ai_provider: presetId,
+      ai_api_url: preset?.baseUrl ? preset.baseUrl : prev.ai_api_url,
+      ai_model: preset?.defaultModel ? preset.defaultModel : prev.ai_model,
+    }));
+  };
+
   const saveProvider = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -262,6 +292,7 @@ export default function Assistant() {
       const payload: any = {
         ai_provider: provider.ai_provider,
         ai_api_url: provider.ai_api_url || '',
+        ai_model: provider.ai_model || '',
       };
       if (provider.ai_api_key && provider.ai_api_key !== MASK) payload.ai_api_key = provider.ai_api_key;
       const res = await api.put('/settings/config', payload);
@@ -771,25 +802,61 @@ export default function Assistant() {
             <h2 className="text-base font-semibold text-gray-900">AI provider connection</h2>
           </div>
           <p className="-mt-2 text-sm text-gray-500">
-            Connects every agent to its AI brain. OpenAI-compatible APIs work — including OpenAI, Ollama (local, no key
-            needed), Dify and custom endpoints.
+            Connects every agent to its AI brain. Free hosted tiers (Groq, OpenRouter, Gemini) and local runtimes
+            (Ollama, LM Studio) work with no paid key — or bring your own OpenAI/Dify key.
           </p>
+          {platformFreeAvailable && (
+            <p className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
+              <ShieldCheck size={15} className="mt-0.5 shrink-0" />
+              <span>
+                A free platform AI provider is active on this server. Workspaces without their own key can chat right
+                away; add your own key below any time to use your own quota.
+              </span>
+            </p>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="provider-type" className={labelClass}>Provider</label>
-              <select id="provider-type" value={provider.ai_provider} disabled={!canEdit} onChange={(e) => setProvider({ ...provider, ai_provider: e.target.value })} className={inputClass}>
-                <option value="openai">OpenAI-compatible</option>
-                <option value="dify">Dify</option>
-                <option value="ollama">Ollama (Local)</option>
-                <option value="custom">Custom</option>
+              <select id="provider-type" value={provider.ai_provider} disabled={!canEdit} onChange={(e) => applyProviderPreset(e.target.value)} className={inputClass}>
+                {providerPresets.map((preset: any) => (
+                  <option key={preset.id} value={preset.id}>{preset.label}</option>
+                ))}
+                {!providerPresets.some((p: any) => p.id === provider.ai_provider) && (
+                  <option value={provider.ai_provider}>{provider.ai_provider}</option>
+                )}
               </select>
+              {selectedPreset?.tagline && (
+                <p className="mt-1 break-words text-xs leading-relaxed text-gray-500">
+                  {selectedPreset.tagline}
+                  {selectedPreset.signupUrl && (
+                    <>
+                      {' '}
+                      <a href={selectedPreset.signupUrl} target="_blank" rel="noreferrer" className="font-semibold text-emerald-700 hover:underline">
+                        Get a free key
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
             <div>
+              <label htmlFor="provider-model" className={labelClass}>Model</label>
+              <input
+                id="provider-model"
+                value={provider.ai_model}
+                disabled={!canEdit}
+                onChange={(e) => setProvider({ ...provider, ai_model: e.target.value })}
+                className={inputClass}
+                placeholder={selectedPreset?.defaultModel || 'Model name'}
+              />
+              <p className="mt-1 text-xs text-gray-500">Leave blank to use this provider's default free model.</p>
+            </div>
+            <div className="sm:col-span-2">
               <label htmlFor="provider-url" className={labelClass}>API URL</label>
               <input id="provider-url" value={provider.ai_api_url} disabled={!canEdit} onChange={(e) => setProvider({ ...provider, ai_api_url: e.target.value })} className={inputClass} placeholder="https://api.openai.com/v1" />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="provider-key" className={labelClass}>API Key</label>
+              <label htmlFor="provider-key" className={labelClass}>{selectedPreset?.keyLabel || 'API Key'}</label>
               <input
                 id="provider-key"
                 type="password"

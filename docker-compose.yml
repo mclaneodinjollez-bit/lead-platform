@@ -58,6 +58,11 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       UPLOAD_DIR: /app/uploads
       BASE_URL: ${BASE_URL:-http://localhost:4000}
+      # Optional platform FREE AI keys (fallback for workspaces without their own key)
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_FREE_PROVIDER: ${AI_FREE_PROVIDER:-groq}
     volumes:
       - uploads_data:/app/uploads
     ports:
@@ -97,8 +102,23 @@ services:
     volumes:
       - evolution_data:/evolution/store
 
+  # Local AI (Ollama) — start with --profile ai, then pull a model, e.g.:
+  #   docker compose exec ollama ollama pull qwen3:8b
+  #   docker compose exec ollama ollama pull lfm2.5:8b
+  # In Halo Halo choose "Ollama (local)" with API URL http://ollama:11434/v1
+  ollama:
+    image: ollama/ollama:latest
+    container_name: leadplatform-ollama
+    profiles: ["ai"]
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
 volumes:
   postgres_data:
   redis_data:
   uploads_data:
   evolution_data:
+  ollama_data:

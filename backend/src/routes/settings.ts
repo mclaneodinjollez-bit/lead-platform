@@ -17,6 +17,7 @@ import {
 } from '../services/tenant-settings';
 import { normalizeFollowUpRules } from '../services/followup';
 import { getAIResponse } from '../services/ai';
+import { AI_PROVIDER_PRESETS, anyPlatformFreeKey } from '../config/ai-providers';
 import { normalizeBotRules, normalizeCollectFields, normalizeHandoffKeywords } from '../utils/bot-config';
 import { parseBody } from '../utils/validation';
 
@@ -115,7 +116,7 @@ const configSchema = z.object({
   sms_api_secret: z.string().max(2048).optional(),
   sms_from: z.string().trim().max(30).optional(),
   sms_enabled: z.boolean().optional(),
-  ai_provider: z.enum(['openai', 'dify', 'ollama', 'custom']).optional(),
+  ai_provider: z.enum(['openai', 'dify', 'ollama', 'custom', 'groq', 'openrouter', 'gemini', 'lmstudio']).optional(),
   ai_api_url: z.string().trim().max(2048).optional(),
   ai_api_key: z.string().max(1000).optional(),
   ai_model: z.string().trim().max(100).optional(),
@@ -259,6 +260,21 @@ router.get('/integrations', async (req: AuthRequest, res) => {
   });
 });
 
+// AI provider presets (free tiers + local runtimes) for the Assistant studio.
+router.get('/ai-providers', async (_req: AuthRequest, res) => {
+  res.json({
+    presets: AI_PROVIDER_PRESETS,
+    platformFree: {
+      available: anyPlatformFreeKey({
+        groqApiKey: config.groqApiKey,
+        openRouterApiKey: config.openRouterApiKey,
+        geminiApiKey: config.geminiApiKey,
+      }),
+      preferred: config.aiFreeProvider || null,
+    },
+  });
+});
+
 // Platform readiness checklist for the workspace owner (public-launch setup).
 router.get('/readiness', requireRole('admin'), async (_req: AuthRequest, res) => {
   res.json({
@@ -268,6 +284,11 @@ router.get('/readiness', requireRole('admin'), async (_req: AuthRequest, res) =>
     stripePayments: Boolean(config.stripeSecretKey),
     stripeWebhook: Boolean(config.stripeWebhookSecret),
     platformSmtp: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD),
+    freeAi: anyPlatformFreeKey({
+      groqApiKey: config.groqApiKey,
+      openRouterApiKey: config.openRouterApiKey,
+      geminiApiKey: config.geminiApiKey,
+    }),
     publicBaseUrl: Boolean(config.baseUrl),
     managedEvolution: Boolean(config.evolutionUrl && config.evolutionApiKey),
   });

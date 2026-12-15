@@ -125,6 +125,7 @@ export default function Settings() {
         { label: 'Stripe webhook', enabled: readiness.stripeWebhook, hint: 'Add endpoint /api/subscription/webhook in Stripe with STRIPE_WEBHOOK_SECRET so paid plans activate automatically.' },
         { label: 'Platform email (password reset & verification)', enabled: readiness.platformSmtp, hint: 'Set SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM_EMAIL in Vercel env — or connect a mailbox per workspace in Integrations.' },
         { label: 'Public BASE_URL', enabled: readiness.publicBaseUrl, hint: 'Set BASE_URL to your public https domain so WhatsApp/email webhooks and file links work.' },
+        { label: 'Free AI provider (platform fallback)', enabled: readiness.freeAi, hint: 'Set GROQ_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY in Vercel env (all free tiers) and workspaces without their own key can chat immediately. AI_FREE_PROVIDER=groq|openrouter|gemini picks the order.' },
         { label: 'Managed Evolution server (one-click QR)', enabled: readiness.managedEvolution, hint: 'Set EVOLUTION_API_URL + EVOLUTION_API_KEY to offer one-click QR setup to every workspace.' },
       ]
     : [];

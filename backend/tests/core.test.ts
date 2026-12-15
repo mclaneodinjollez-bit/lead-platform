@@ -28,7 +28,8 @@ import {
   buildAssistantInstructions,
   DEFAULT_COLLECT_FIELDS,
 } from '../src/utils/bot-config';
-import { parseExtractionJson } from '../src/services/ai';
+import { parseExtractionJson, effectiveAiConfig } from '../src/services/ai';
+import { platformFreeConfig, defaultModelForProvider, presetById } from '../src/config/ai-providers';
 import { validateFirebaseClaims } from '../src/services/firebase-auth';
 import { PLANS, planById, subscriptionBlockReason, PAID_PLAN_IDS } from '../src/services/subscription';
 import {
@@ -498,4 +499,55 @@ test('Firebase claim validation enforces issuer, audience, expiry and provider',
   );
   assert.throws(() => validateFirebaseClaims({ ...valid, email_verified: false }, 'halo-halo-b40cb', now), /not verified/i);
   assert.throws(() => validateFirebaseClaims(null, 'halo-halo-b40cb', now), /Invalid/i);
+});
+
+test('free and local AI provider resolution follows tenant then platform fallback', () => {
+  const noEnv = {};
+  // Tenant key wins over everything.
+  const own = effectiveAiConfig({ ai_provider: 'openai', ai_api_key: 'sk-own', ai_api_url: '', ai_model: '' }, {
+    groqApiKey: 'grok-key',
+  });
+  assert.equal(own?.provider, 'openai');
+  assert.equal(own?.apiKey, 'sk-own');
+  assert.equal(own?.model, 'gpt-4o-mini');
+  assert.equal(own?.baseUrl, 'https://api.openai.com/v1');
+
+  // Local runtimes work keyless with sensible defaults.
+  const ollama = effectiveAiConfig({ ai_provider: 'ollama' }, noEnv);
+  assert.equal(ollama?.model, 'qwen3:8b');
+  assert.equal(ollama?.baseUrl, 'http://localhost:11434/v1');
+  const lmstudio = effectiveAiConfig({ ai_provider: 'lmstudio', ai_model: 'lfm2.5-8b' }, noEnv);
+  assert.equal(lmstudio?.model, 'lfm2.5-8b');
+
+  // No tenant key -> platform free fallback (Groq first by default).
+  const free = effectiveAiConfig({}, { groqApiKey: 'g1' });
+  assert.equal(free?.provider, 'groq');
+  assert.equal(free?.model, 'qwen/qwen3.8-27b');
+  assert.match(free?.baseUrl || '', /groq\.com/);
+
+  // Preferred free provider wins when configured.
+  const preferred = platformFreeConfig({ groqApiKey: 'g1', openRouterApiKey: 'o1', preferred: 'openrouter' });
+  assert.equal(preferred?.provider, 'openrouter');
+  assert.equal(preferred?.model, 'openrouter/free');
+  const override = platformFreeConfig({ groqApiKey: 'g1', modelOverride: 'openai/gpt-oss-20b' });
+  assert.equal(override?.model, 'openai/gpt-oss-20b');
+
+  // Tenant model is honoured only on the matching free provider.
+  const matching = effectiveAiConfig({ ai_provider: 'groq', ai_model: 'custom-qwen' }, { groqApiKey: 'g1' });
+  assert.equal(matching?.model, 'custom-qwen');
+  const mismatched = effectiveAiConfig({ ai_provider: 'openai', ai_model: 'gpt-4o-mini' }, { groqApiKey: 'g1' });
+  assert.equal(mismatched?.model, 'qwen/qwen3.8-27b');
+
+  // Nothing configured anywhere -> null (caller uses the polite fallback).
+  assert.equal(effectiveAiConfig({}, noEnv), null);
+  assert.equal(effectiveAiConfig({ ai_provider: 'dify' }, noEnv), null);
+  assert.equal(effectiveAiConfig({ ai_provider: 'dify', ai_api_key: 'dify-key' }, noEnv)?.provider, 'dify');
+
+  // Endpoint-based defaults for custom providers.
+  assert.equal(defaultModelForProvider('custom', 'https://api.groq.com/openai/v1'), 'qwen/qwen3.8-27b');
+  assert.equal(defaultModelForProvider('custom', 'https://openrouter.ai/api/v1'), 'openrouter/free');
+  assert.equal(defaultModelForProvider('custom', 'https://generativelanguage.googleapis.com/v1beta/openai'), 'gemini-3.8-flash');
+  assert.equal(defaultModelForProvider('unknown-provider', ''), 'gpt-4o-mini');
+  assert.equal(presetById('ollama')?.local, true);
+  assert.equal(presetById('groq')?.free, true);
 });

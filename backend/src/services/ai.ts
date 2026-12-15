@@ -1,6 +1,13 @@
 import axios from 'axios';
 import pool from '../db/connection';
+import config from '../config';
 import { buildAssistantInstructions, type CollectFieldDef } from '../utils/bot-config';
+import {
+  defaultModelForProvider,
+  platformFreeConfig,
+  presetById,
+  type PlatformAiEnv,
+} from '../config/ai-providers';
 
 const DEFAULT_SYSTEM_PROMPT = `You are a friendly, professional sales assistant chatting on WhatsApp.
 Help prospects learn about our products and services, answer their questions using the business information and conversation history provided, and guide them to the next step.
@@ -164,13 +171,65 @@ async function askDify(
   return String(res.data?.answer || '').trim();
 }
 
+export interface EffectiveAiConfig {
+  provider: string;
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+
+function platformEnvFromConfig(): PlatformAiEnv {
+  return {
+    groqApiKey: config.groqApiKey,
+    openRouterApiKey: config.openRouterApiKey,
+    geminiApiKey: config.geminiApiKey,
+    preferred: config.aiFreeProvider,
+    modelOverride: config.aiFreeModel,
+  };
+}
+
+// Resolve which AI endpoint to call: the workspace's own settings first
+// (including keyless local Ollama/LM Studio), then the platform-level FREE
+// provider from server env keys, so a workspace without any key can still chat.
+export function effectiveAiConfig(settings: any, platformEnv: PlatformAiEnv = platformEnvFromConfig()): EffectiveAiConfig | null {
+  const provider = String(settings?.ai_provider || 'openai');
+  const tenantKey = String(settings?.ai_api_key || '').trim();
+  const tenantBaseUrl = String(settings?.ai_api_url || '').trim();
+  const tenantModel = String(settings?.ai_model || '').trim();
+
+  if (provider === 'dify') {
+    if (!tenantKey) return null;
+    return { provider, apiKey: tenantKey, baseUrl: tenantBaseUrl, model: tenantModel };
+  }
+
+  if (tenantKey || provider === 'ollama' || provider === 'lmstudio') {
+    const preset = presetById(provider);
+    return {
+      provider,
+      apiKey: tenantKey || 'ollama',
+      baseUrl: tenantBaseUrl || preset?.baseUrl || '',
+      model: tenantModel || defaultModelForProvider(provider, tenantBaseUrl),
+    };
+  }
+
+  const free = platformFreeConfig(platformEnv);
+  if (!free) return null;
+  return {
+    provider: free.provider,
+    apiKey: free.apiKey,
+    baseUrl: free.baseUrl,
+    // A tenant model only makes sense on the matching free provider; on any
+    // other free endpoint their saved OpenAI model name would not exist.
+    model: provider === free.provider && tenantModel ? tenantModel : free.model,
+  };
+}
+
 // Ask the configured AI provider. Recent conversation history and approved
 // business/requirement information are included so replies keep context.
 export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
-  const { settings, userMessage, lead } = opts;
-  const provider = settings?.ai_provider || 'openai';
-  // Local Ollama usually runs without an API key; other providers need one.
-  if (!settings?.ai_api_key && provider !== 'ollama') {
+  const { settings } = opts;
+  const effective = effectiveAiConfig(settings);
+  if (!effective) {
     return 'Thank you for your message! A member of our team will get back to you shortly.';
   }
 
@@ -178,7 +237,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
 
   try {
     const { context, history } = await buildLeadContext(opts);
-    if ((settings.ai_provider || 'openai') === 'dify') {
+    if (effective.provider === 'dify') {
       const answer = await askDify(opts, context, history);
       return answer || fallback;
     }
@@ -194,8 +253,8 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
 
     const OpenAI = (await import('openai')).default;
     const client = new OpenAI({
-      apiKey: settings.ai_api_key || 'ollama',
-      baseURL: settings.ai_api_url || undefined,
+      apiKey: effective.apiKey,
+      baseURL: effective.baseUrl || undefined,
       timeout: 15000,
       maxRetries: 0,
     });
@@ -204,7 +263,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
     const maxTokens = Number.parseInt(String(settings.ai_max_tokens ?? '500'), 10);
 
     const result = await client.chat.completions.create({
-      model: settings.ai_model || 'gpt-4o-mini',
+      model: effective.model,
       messages: [
         { role: 'system', content: `${systemPrompt}\n\n${extras}` },
         ...history.map((m) => ({ role: m.role, content: m.content })),
@@ -251,9 +310,8 @@ export async function extractLeadFields(opts: {
   fields: CollectFieldDef[];
 }): Promise<Record<string, string>> {
   const { settings, userMessage, fields } = opts;
-  const provider = settings?.ai_provider || 'openai';
-  if (provider === 'dify') return {}; // Dify chat apps do not reliably return pure JSON here.
-  if (!settings?.ai_api_key && provider !== 'ollama') return {};
+  const effective = effectiveAiConfig(settings);
+  if (!effective || effective.provider === 'dify') return {}; // Dify chat apps do not reliably return pure JSON here.
   if (!userMessage?.trim() || fields.length === 0) return {};
 
   try {
@@ -262,13 +320,13 @@ export async function extractLeadFields(opts: {
       .join('\n');
     const OpenAI = (await import('openai')).default;
     const client = new OpenAI({
-      apiKey: settings.ai_api_key || 'ollama',
-      baseURL: settings.ai_api_url || undefined,
+      apiKey: effective.apiKey,
+      baseURL: effective.baseUrl || undefined,
       timeout: 15000,
       maxRetries: 0,
     });
     const result = await client.chat.completions.create({
-      model: settings.ai_model || 'gpt-4o-mini',
+      model: effective.model,
       temperature: 0,
       max_tokens: 300,
       messages: [

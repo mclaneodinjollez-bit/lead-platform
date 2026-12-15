@@ -51,6 +51,14 @@ export const config = {
   // Firebase project for Google sign-in (web api key lives on the frontend as
   // VITE_FIREBASE_API_KEY; the project id is public and used to verify tokens).
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || 'halo-halo-b40cb',
+
+  // Platform-level FREE AI providers. When a workspace has no key of its own,
+  // the assistant falls back to one of these server keys (free tiers).
+  groqApiKey: process.env.GROQ_API_KEY || '',
+  openRouterApiKey: process.env.OPENROUTER_API_KEY || '',
+  geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '',
+  aiFreeProvider: process.env.AI_FREE_PROVIDER || '',
+  aiFreeModel: process.env.AI_FREE_MODEL || '',
 };
 
 export default config;

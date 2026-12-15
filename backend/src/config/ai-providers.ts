@@ -1,0 +1,161 @@
+// AI provider presets: free hosted tiers and local runtimes that speak the
+// OpenAI-compatible chat API Halo Halo already uses. Model rosters change
+// often, so defaults favour router/stable choices and every field stays
+// editable per workspace in Settings.
+
+export interface AiProviderPreset {
+  id: string;
+  label: string;
+  tagline: string;
+  baseUrl: string;
+  defaultModel: string;
+  keyLabel: string;
+  signupUrl: string | null;
+  free?: boolean;
+  local?: boolean;
+}
+
+export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
+  {
+    id: 'groq',
+    label: 'Groq (free tier)',
+    tagline: 'Very fast free inference, no card required (rate-limited). Currently free: Qwen 3.8 27B and GPT-OSS models.',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    defaultModel: 'qwen/qwen3.8-27b',
+    keyLabel: 'Groq API key',
+    signupUrl: 'https://console.groq.com/keys',
+    free: true,
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter (free models)',
+    tagline: 'One key, many models. The free router auto-picks a current $0 model; or type a specific one such as liquid/lfm-3-1.7b:free or meta/muse-ember-1.1:free.',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: 'openrouter/free',
+    keyLabel: 'OpenRouter API key',
+    signupUrl: 'https://openrouter.ai/keys',
+    free: true,
+  },
+  {
+    id: 'gemini',
+    label: 'Google Gemini (free tier)',
+    tagline: 'Gemini Flash free tier from AI Studio. Note: free-tier prompts may be used by Google to improve its products.',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    defaultModel: 'gemini-3.8-flash',
+    keyLabel: 'Gemini API key',
+    signupUrl: 'https://aistudio.google.com/apikey',
+    free: true,
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama (local, free)',
+    tagline: 'Run models on your own machine or VPS: qwen3:8b, qwen2.5:7b, lfm2.5:8b, lfm3:1.7b. On Vercel, use a public tunnel URL instead of localhost.',
+    baseUrl: 'http://localhost:11434/v1',
+    defaultModel: 'qwen3:8b',
+    keyLabel: 'API key (usually blank)',
+    signupUrl: 'https://ollama.com/download',
+    local: true,
+  },
+  {
+    id: 'lmstudio',
+    label: 'LM Studio (local, free)',
+    tagline: 'Point at the LM Studio local server on your machine/VPS and type the model you loaded (for example qwen3-8b or an LFM model).',
+    baseUrl: 'http://localhost:1234/v1',
+    defaultModel: '',
+    keyLabel: 'API key (usually blank)',
+    signupUrl: 'https://lmstudio.ai',
+    local: true,
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    tagline: 'OpenAI models with your own key. Any OpenAI-compatible endpoint works here too.',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    keyLabel: 'API key',
+    signupUrl: 'https://platform.openai.com/api-keys',
+  },
+  {
+    id: 'dify',
+    label: 'Dify',
+    tagline: 'Chat app hosted in Dify with its own knowledge base.',
+    baseUrl: 'https://api.dify.ai/v1',
+    defaultModel: '',
+    keyLabel: 'Dify app API key',
+    signupUrl: 'https://cloud.dify.ai',
+  },
+  {
+    id: 'custom',
+    label: 'Custom endpoint',
+    tagline: 'Any OpenAI-compatible chat completions endpoint (for example Hugging Face Router at https://router.huggingface.co/v1).',
+    baseUrl: '',
+    defaultModel: '',
+    keyLabel: 'API key',
+    signupUrl: null,
+  },
+];
+
+export function presetById(id: string): AiProviderPreset | null {
+  return AI_PROVIDER_PRESETS.find((p) => p.id === id) || null;
+}
+
+// Sensible model when a workspace picked a provider/endpoint but left the
+// model blank (the historic default was OpenAI-only "gpt-4o-mini").
+export function defaultModelForProvider(providerId: string, baseUrl?: string): string {
+  const preset = presetById(String(providerId || ''));
+  if (preset && preset.defaultModel) return preset.defaultModel;
+  const url = String(baseUrl || '').toLowerCase();
+  if (url.includes('groq.com')) return 'qwen/qwen3.8-27b';
+  if (url.includes('openrouter.ai')) return 'openrouter/free';
+  if (url.includes('generativelanguage.googleapis.com')) return 'gemini-3.8-flash';
+  if (url.includes('huggingface.co')) return 'Qwen/Qwen3-32B';
+  if (url.includes(':11434')) return 'qwen3:8b';
+  return 'gpt-4o-mini';
+}
+
+export interface PlatformAiEnv {
+  groqApiKey?: string;
+  openRouterApiKey?: string;
+  geminiApiKey?: string;
+  preferred?: string;
+  modelOverride?: string;
+}
+
+export interface PlatformFreeConfig {
+  provider: string;
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+
+// Server-level free provider used when a workspace has no key of its own.
+// Preference order: AI_FREE_PROVIDER env, then Groq, OpenRouter, Gemini.
+export function platformFreeConfig(env: PlatformAiEnv): PlatformFreeConfig | null {
+  const candidates: Record<string, { apiKey: string; presetId: string } | null> = {
+    groq: env.groqApiKey ? { apiKey: env.groqApiKey, presetId: 'groq' } : null,
+    openrouter: env.openRouterApiKey ? { apiKey: env.openRouterApiKey, presetId: 'openrouter' } : null,
+    gemini: env.geminiApiKey ? { apiKey: env.geminiApiKey, presetId: 'gemini' } : null,
+  };
+  const preferred = String(env.preferred || '').trim().toLowerCase();
+  const order = preferred && candidates[preferred]
+    ? [preferred, ...Object.keys(candidates).filter((k) => k !== preferred)]
+    : Object.keys(candidates);
+
+  for (const key of order) {
+    const candidate = candidates[key];
+    if (!candidate) continue;
+    const preset = presetById(candidate.presetId);
+    if (!preset) continue;
+    return {
+      provider: preset.id,
+      apiKey: candidate.apiKey,
+      baseUrl: preset.baseUrl,
+      model: (env.modelOverride || '').trim() || preset.defaultModel,
+    };
+  }
+  return null;
+}
+
+export function anyPlatformFreeKey(env: PlatformAiEnv): boolean {
+  return Boolean(env.groqApiKey || env.openRouterApiKey || env.geminiApiKey);
+}

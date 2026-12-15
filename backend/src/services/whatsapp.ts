@@ -7,7 +7,7 @@ import {
 } from './whatsapp-client';
 import { getTenantSettings } from './tenant-settings';
 import { sendRequirementsToLead, logOutboundMessage } from './delivery';
-import { getAIResponse, extractLeadFields } from './ai';
+import { getAIResponse, extractLeadFields, effectiveAiConfig } from './ai';
 import { scheduleLeadFollowUps } from './followup';
 import { renderTemplate } from '../utils/templates';
 import {
@@ -664,7 +664,7 @@ async function processLeadMessage(
   const text = String(inbound.text || '').trim();
   const textLower = text.toLowerCase();
   const conversational = settings?.bot_mode === 'conversational';
-  const aiReady = Boolean(settings?.ai_api_key) || settings?.ai_provider === 'ollama';
+  const aiReady = Boolean(effectiveAiConfig(settings));
   const extractEnabled = settings?.bot_extract_enabled !== false && aiReady;
 
   const qualifyAndSend = async (message: string) => {
