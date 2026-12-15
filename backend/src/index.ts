@@ -10,16 +10,23 @@ async function start() {
     await pool.query('SELECT 1');
     console.log('Database connected');
 
+    // The database scan is always safe to run: claiming a due follow-up is atomic,
+    // so it cannot double-send with a BullMQ worker. This also keeps follow-ups
+    // flowing if Redis is configured but temporarily unreachable.
+    const timer = setInterval(() => {
+      processDueFollowUps().catch((err) => console.error('Follow-up scan failed:', err));
+    }, 60_000);
+    timer.unref();
+
     if (process.env.REDIS_URL) {
-      // Queue and worker available
-      startFollowUpWorker();
-      await loadPendingFollowUps();
+      try {
+        startFollowUpWorker();
+        await loadPendingFollowUps();
+        console.log('Redis queue worker started for follow-ups');
+      } catch (err) {
+        console.error('Redis worker could not start; using database scan only:', err);
+      }
     } else {
-      // No Redis: check the database for due follow-ups every minute.
-      const timer = setInterval(() => {
-        processDueFollowUps().catch((err) => console.error('Follow-up scan failed:', err));
-      }, 60_000);
-      timer.unref();
       console.log('Redis not set: using database scan for follow-ups');
     }
 

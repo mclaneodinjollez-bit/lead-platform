@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../api/client';
 import { MessageSquare } from 'lucide-react';
 
 export default function Login() {
@@ -8,8 +9,15 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    api.get('/auth/setup-status')
+      .then((res) => setNeedsSetup(Boolean(res.data?.needsSetup)))
+      .catch(() => setNeedsSetup(false));
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,9 +87,15 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-gray-500">
-          Don't have an account? <Link to="/register" className="font-medium text-green-600 hover:underline">Register</Link>
-        </p>
+        {needsSetup ? (
+          <p className="mt-6 text-center text-sm text-gray-500">
+            Setting up for the first time? <Link to="/register" className="font-medium text-green-600 hover:underline">Create the owner account</Link>
+          </p>
+        ) : (
+          <p className="mt-6 text-center text-sm text-gray-500">
+            New team members are added by an administrator from the Team page.
+          </p>
+        )}
       </div>
     </div>
   );

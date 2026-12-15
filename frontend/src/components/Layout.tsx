@@ -3,7 +3,7 @@ import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   LayoutDashboard, Users, MessageSquare, FileText, FolderOpen,
-  Calendar, Settings, ScrollText, LogOut, Menu, X
+  Calendar, Settings, ScrollText, LogOut, Menu, X, Shield
 } from 'lucide-react';
 
 const navItems = [
@@ -13,6 +13,7 @@ const navItems = [
   { to: '/requirements', icon: FileText, label: 'Requirements' },
   { to: '/documents', icon: FolderOpen, label: 'Documents' },
   { to: '/followups', icon: Calendar, label: 'Follow-ups' },
+  { to: '/team', icon: Shield, label: 'Team' },
   { to: '/settings', icon: Settings, label: 'Settings' },
   { to: '/audit', icon: ScrollText, label: 'Audit Logs' },
 ];

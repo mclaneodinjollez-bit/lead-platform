@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getTenantSettings } from '../routes/settings';
+import { getTenantSettings } from './tenant-settings';
 
 // SMS sender for providers that only need an API key and a sender number.
 // Twilio, Vonage and a generic JSON endpoint are supported.

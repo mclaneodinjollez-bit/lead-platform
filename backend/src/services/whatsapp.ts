@@ -1,233 +1,149 @@
-import axios from 'axios';
 import pool from '../db/connection';
-import { getTenantSettings } from '../routes/settings';
+import {
+  getWhatsAppService,
+  WhatsAppService,
+  extractMessageId,
+  providerErrorMessage,
+} from './whatsapp-client';
+import { getTenantSettings } from './tenant-settings';
+import { sendRequirementsToLead, logOutboundMessage } from './delivery';
+import { getAIResponse } from './ai';
+import { scheduleLeadFollowUps } from './followup';
+import { normalizePhone } from '../utils/phone';
+import type { WhatsAppMessage } from './whatsapp-client';
 
-export interface WhatsAppMessage {
-  to: string;
-  type: 'text' | 'image' | 'document' | 'template';
-  content?: string;
-  mediaUrl?: string;
-  filename?: string;
-  caption?: string;
-  templateName?: string;
-  templateParams?: Record<string, string>;
+// Keep the old import path working for routes/services that expect these helpers here.
+export { WhatsAppService, getWhatsAppService, extractMessageId, META_GRAPH_VERSION, toMetaNumber } from './whatsapp-client';
+export type { WhatsAppMessage };
+
+const COLLECTION_STATUSES = ['new', 'contacted', 'info_collected'];
+const TERMINAL_OR_OPTED_OUT = ['opted_out'];
+
+type CollectField = 'full_name' | 'email' | 'location' | 'product_interest';
+
+function normalizeKeywordText(text: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-export const META_GRAPH_VERSION = 'v21.0';
-
-// Meta returns the id of a sent message as messages[0].id. Save it with the reply.
-export function extractMessageId(res: any): string | null {
-  return res?.messages?.[0]?.id || res?.key?.id || res?.id || null;
+function lowerFirst(value: string): string {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }
 
-// Meta expects digits only, with the country code and no plus sign.
-export function toMetaNumber(raw: string): string {
-  return (raw || '').replace(/[^0-9]/g, '');
+function fieldKey(field: CollectField): string {
+  if (field === 'full_name') return 'name';
+  if (field === 'email') return 'email';
+  if (field === 'location') return 'location';
+  return 'product';
 }
 
-export class WhatsAppService {
-  private provider: string;
-  private apiUrl: string;
-  private apiKey: string;
-  private instanceName: string;
-  private connectionType: string;
-  private phoneNumberId: string;
-  private accessToken: string;
-
-  constructor(settings: any) {
-    this.provider = settings.whatsapp_provider || 'evolution';
-    this.apiUrl = (settings.whatsapp_api_url || '').replace(/\/$/, '');
-    this.apiKey = settings.whatsapp_api_key || '';
-    this.instanceName = settings.whatsapp_instance_name || '';
-    this.connectionType = settings.whatsapp_connection_type || 'cloud_api';
-    this.phoneNumberId = settings.whatsapp_phone_number_id || '';
-    this.accessToken = settings.whatsapp_access_token || '';
-  }
-
-  private headers() {
-    return {
-      'Content-Type': 'application/json',
-      'apikey': this.apiKey,
-    };
-  }
-
-  private get isMeta() {
-    return this.provider === 'meta_cloud';
-  }
-
-  // Direct call to Meta's WhatsApp Cloud API.
-  private async metaSend(payload: Record<string, any>): Promise<any> {
-    if (!this.phoneNumberId || !this.accessToken) {
-      throw new Error('Meta Phone Number ID or Access Token is missing');
-    }
-    const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${this.phoneNumberId}/messages`;
-    const res = await axios.post(url, payload, {
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.accessToken}` },
-      timeout: 30000,
-    });
-    return res.data;
-  }
-
-  // Send text message
-  async sendText(to: string, text: string): Promise<any> {
-    try {
-      if (this.isMeta) {
-        return await this.metaSend({
-          messaging_product: 'whatsapp',
-          to: toMetaNumber(to),
-          type: 'text',
-          text: { body: text },
-        });
-      }
-      const url = `${this.apiUrl}/message/sendText/${this.instanceName}`;
-      const res = await axios.post(url, {
-        number: to,
-        text,
-      }, { headers: this.headers(), timeout: 30000 });
-      return res.data;
-    } catch (err: any) {
-      console.error('WhatsApp sendText error:', err.response?.data || err.message);
-      throw err;
-    }
-  }
-
-  // Send media (image/document)
-  async sendMedia(to: string, mediaUrl: string, type: 'image' | 'document', caption?: string, filename?: string): Promise<any> {
-    try {
-      if (this.isMeta) {
-        return await this.metaSend({
-          messaging_product: 'whatsapp',
-          to: toMetaNumber(to),
-          type,
-          [type]: { link: mediaUrl, ...(caption ? { caption } : {}), ...(filename && type === 'document' ? { filename } : {}) },
-        });
-      }
-      const url = `${this.apiUrl}/message/sendMedia/${this.instanceName}`;
-      const res = await axios.post(url, {
-        number: to,
-        mediatype: type,
-        media: mediaUrl,
-        caption: caption || '',
-        fileName: filename,
-      }, { headers: this.headers(), timeout: 30000 });
-      return res.data;
-    } catch (err: any) {
-      console.error('WhatsApp sendMedia error:', err.response?.data || err.message);
-      throw err;
-    }
-  }
-
-  // Send template message (for Cloud API)
-  async sendTemplate(to: string, templateName: string, params: Record<string, string> = {}): Promise<any> {
-    try {
-      if (this.isMeta) {
-        return await this.metaSend({
-          messaging_product: 'whatsapp',
-          to: toMetaNumber(to),
-          type: 'template',
-          template: {
-            name: templateName,
-            language: { code: 'en_US' },
-            components: [{ type: 'body', parameters: Object.values(params).map((value) => ({ type: 'text', text: value })) }],
-          },
-        });
-      }
-      const url = `${this.apiUrl}/message/sendTemplate/${this.instanceName}`;
-      const res = await axios.post(url, {
-        number: to,
-        name: templateName,
-        components: [
-          {
-            type: 'body',
-            parameters: Object.entries(params).map(([key, value]) => ({
-              type: 'text',
-              text: value,
-            })),
-          },
-        ],
-      }, { headers: this.headers(), timeout: 30000 });
-      return res.data;
-    } catch (err: any) {
-      console.error('WhatsApp sendTemplate error:', err.response?.data || err.message);
-      throw err;
-    }
-  }
-
-  // Send a full message object
-  async sendMessage(msg: WhatsAppMessage): Promise<any> {
-    switch (msg.type) {
-      case 'text':
-        return this.sendText(msg.to, msg.content || '');
-      case 'image':
-        return this.sendMedia(msg.to, msg.mediaUrl!, 'image', msg.caption);
-      case 'document':
-        return this.sendMedia(msg.to, msg.mediaUrl!, 'document', msg.caption, msg.filename);
-      case 'template':
-        return this.sendTemplate(msg.to, msg.templateName!, msg.templateParams);
-      default:
-        throw new Error(`Unknown message type: ${msg.type}`);
-    }
-  }
-
-  // Get instance status
-  async getStatus(): Promise<any> {
-    try {
-      if (this.isMeta) {
-        if (!this.phoneNumberId || !this.accessToken) {
-          return { state: 'error', error: 'Meta Phone Number ID or Access Token is missing' };
-        }
-        const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${this.phoneNumberId}?fields=display_phone_number,verified_name`;
-        const res = await axios.get(url, {
-          headers: { Authorization: `Bearer ${this.accessToken}` },
-          timeout: 15000,
-        });
-        return { state: 'open', provider: 'meta_cloud', ...res.data };
-      }
-      const url = `${this.apiUrl}/instance/connectionState/${this.instanceName}`;
-      const res = await axios.get(url, { headers: this.headers(), timeout: 15000 });
-      return res.data;
-    } catch (err: any) {
-      return { state: 'error', error: err.response?.data?.error?.message || err.message };
-    }
-  }
-
-  // Create instance (for setup wizard)
-  async createInstance(instanceName: string, webhookUrl: string): Promise<any> {
-    try {
-      const url = `${this.apiUrl}/instance/create`;
-      const res = await axios.post(url, {
-        instanceName,
-        qrcode: true,
-        integration: this.connectionType === 'cloud_api' ? 'WHATSAPP-CLOUD' : 'WHATSAPP-BAILEYS',
-        webhook: {
-          url: webhookUrl,
-          byEvents: true,
-          base64: false,
-          events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE', 'QRCODE_UPDATED'],
-        },
-      }, { headers: this.headers(), timeout: 30000 });
-      return res.data;
-    } catch (err: any) {
-      console.error('Create instance error:', err.response?.data || err.message);
-      throw err;
-    }
+function fieldPrompt(field: CollectField): string {
+  switch (field) {
+    case 'full_name':
+      return 'Could you please tell me your full name?';
+    case 'email':
+      return 'Could you please share your email address so we can send you more information?';
+    case 'location':
+      return 'Could you please share your location (city/country)?';
+    default:
+      return 'What product or service are you interested in?';
   }
 }
 
-// Factory function
-export async function getWhatsAppService(tenantId: string): Promise<WhatsAppService | null> {
-  const settings = await getTenantSettings(tenantId);
-  if (!settings) return null;
+function missingField(lead: any): CollectField | null {
+  if (!lead.full_name || !String(lead.full_name).trim()) return 'full_name';
+  if (!lead.email || !String(lead.email).trim()) return 'email';
+  if (!lead.location || !String(lead.location).trim()) return 'location';
+  if (!lead.product_interest || !String(lead.product_interest).trim()) return 'product_interest';
+  return null;
+}
 
-  if ((settings.whatsapp_provider || 'evolution') === 'meta_cloud') {
-    if (!settings.whatsapp_phone_number_id || !settings.whatsapp_access_token) return null;
-    return new WhatsAppService(settings);
+function baseWelcomeMessage(settings: any): string {
+  return String(settings?.welcome_message || '').trim() || "Hello! Welcome! 👋\n\nI'm here to help you.";
+}
+
+function buildWelcomeMessage(settings: any, nextField: CollectField): string {
+  const base = baseWelcomeMessage(settings);
+  const keyword = fieldKey(nextField);
+  if (base.toLowerCase().includes(keyword)) return base;
+  return `${base}\n\nTo get started, ${lowerFirst(fieldPrompt(nextField))}`;
+}
+
+function isGreeting(text: string): boolean {
+  const t = normalizeKeywordText(text);
+  return [
+    'hi', 'hello', 'hey', 'hii', 'hiii', 'hi there', 'hello there',
+    'good morning', 'good afternoon', 'good evening',
+  ].includes(t);
+}
+
+function looksLikeQuestion(text: string): boolean {
+  const t = String(text || '').trim().toLowerCase();
+  if (!t) return false;
+  if (t.includes('?')) return true;
+  return /^(what|how|when|where|why|who|which|can|could|do|does|did|is|are|am|will|would|should|may|might|have|has|tell me|i want to know|i need to know|please tell)\b/.test(t);
+}
+
+function extractInbound(msg: any) {
+  const remoteJid = String(msg?.key?.remoteJid || msg?.from || '');
+  const fromMe = Boolean(msg?.key?.fromMe);
+  const isGroup = remoteJid.includes('@g.us') || remoteJid === 'status@broadcast';
+  // Multi-device JIDs can look like "2348012345678:12@s.whatsapp.net"; drop the device suffix.
+  const rawPhone = remoteJid.split('@')[0].split(':')[0] || remoteJid;
+  const phone = normalizePhone(rawPhone);
+  const messageId: string | null = msg?.key?.id || msg?.id || null;
+
+  const m = msg?.message || {};
+  let text = '';
+  if (typeof m.conversation === 'string') text = m.conversation;
+  else if (typeof m.extendedTextMessage?.text === 'string') text = m.extendedTextMessage.text;
+  else if (typeof m.buttonsResponseMessage?.selectedDisplayText === 'string') text = m.buttonsResponseMessage.selectedDisplayText;
+  else if (typeof m.listResponseMessage?.title === 'string') text = m.listResponseMessage.title;
+  else if (typeof msg?.body === 'string') text = msg.body;
+
+  const image = m.imageMessage;
+  const doc = m.documentMessage;
+  let messageType = 'text';
+  let mediaMimeType: string | null = null;
+  let mediaFilename: string | null = null;
+
+  if (image) {
+    messageType = 'image';
+    mediaMimeType = image.mimetype || null;
+    if (!text) text = image.caption || '';
+  } else if (doc) {
+    messageType = 'document';
+    mediaMimeType = doc.mimetype || null;
+    mediaFilename = doc.fileName || doc.title || null;
+    if (!text) text = doc.caption || '';
   }
 
-  if (!settings.whatsapp_api_url || !settings.whatsapp_api_key || !settings.whatsapp_instance_name) {
-    return null;
-  }
-  return new WhatsAppService(settings);
+  text = String(text || '').trim();
+  const placeholder = messageType === 'image'
+    ? '[Image]'
+    : messageType === 'document'
+      ? `[Document${mediaFilename ? `: ${mediaFilename}` : ''}]`
+      : '';
+
+  return {
+    remoteJid,
+    phone,
+    fromMe,
+    isGroup,
+    messageId,
+    text,
+    displayText: text || placeholder,
+    messageType,
+    mediaMimeType,
+    mediaFilename,
+  };
+}
+
+export function isMetaWebhook(payload: any): boolean {
+  return payload?.object === 'whatsapp_business_account';
 }
 
 // Convert a Meta Cloud API webhook body into the same shape as Evolution API messages.
@@ -244,8 +160,18 @@ function normalizeMetaWebhook(payload: any): any[] {
           pushName: profileName,
           message: {
             conversation: text,
-            imageMessage: m.image,
-            documentMessage: m.document,
+            imageMessage: m.image
+              ? { caption: m.image.caption || '', mimetype: m.image.mime_type || null, id: m.image.id || null }
+              : undefined,
+            documentMessage: m.document
+              ? {
+                  caption: m.document.caption || '',
+                  mimetype: m.document.mime_type || null,
+                  fileName: m.document.filename || null,
+                  title: m.document.filename || null,
+                  id: m.document.id || null,
+                }
+              : undefined,
           },
         });
       }
@@ -254,27 +180,53 @@ function normalizeMetaWebhook(payload: any): any[] {
   return out;
 }
 
-export function isMetaWebhook(payload: any): boolean {
-  return payload?.object === 'whatsapp_business_account';
+// Update delivery/read status of our outbound messages from Meta callbacks.
+async function applyMetaStatuses(tenantId: string, payload: any): Promise<void> {
+  for (const entry of payload.entry || []) {
+    for (const change of entry.changes || []) {
+      const value = change.value || {};
+      for (const statusItem of value.statuses || []) {
+        const rawStatus = String(statusItem.status || '').toLowerCase();
+        const mapped = ['sent', 'delivered', 'read', 'failed'].includes(rawStatus) ? rawStatus : null;
+        if (!mapped || !statusItem.id) continue;
+        try {
+          await pool.query(
+            `UPDATE messages SET whatsapp_status = $1
+             WHERE tenant_id = $2 AND whatsapp_message_id = $3 AND direction = 'outbound'`,
+            [mapped, tenantId, String(statusItem.id)]
+          );
+        } catch (err) {
+          console.error('Update WhatsApp status error:', err);
+        }
+      }
+    }
+  }
 }
 
-// Process incoming WhatsApp message
+// Process incoming WhatsApp message webhook payload.
 export async function handleIncomingMessage(tenantId: string, payload: any): Promise<void> {
   try {
     if (isMetaWebhook(payload)) {
+      await applyMetaStatuses(tenantId, payload);
       const metaMessages = normalizeMetaWebhook(payload);
-      if (metaMessages.length === 0) return;
       for (const msg of metaMessages) {
-        await processOneMessage(tenantId, msg);
+        try {
+          await processOneMessage(tenantId, msg);
+        } catch (err) {
+          console.error('Handle incoming Meta message error:', err);
+        }
       }
       return;
     }
 
     const data = payload.data || payload;
     const messages = Array.isArray(data.messages) ? data.messages : [data];
-
     for (const msg of messages) {
-      await processOneMessage(tenantId, msg);
+      try {
+        await processOneMessage(tenantId, msg);
+      } catch (err) {
+        console.error('Handle incoming Evolution message error:', err);
+      }
     }
   } catch (err) {
     console.error('Handle incoming message error:', err);
@@ -283,307 +235,536 @@ export async function handleIncomingMessage(tenantId: string, payload: any): Pro
 
 // Handle one inbound message: find or create the lead, store the message, then run the bot.
 async function processOneMessage(tenantId: string, msg: any): Promise<void> {
-  try {
-      const remoteJid = msg.key?.remoteJid || msg.from;
-      if (!remoteJid || remoteJid.includes('@g.us')) return; // skip groups
+  const inbound = extractInbound(msg);
+  if (inbound.fromMe || inbound.isGroup || !inbound.phone || inbound.phone.length < 6) return;
+  if (!inbound.text && inbound.messageType === 'text') return; // reactions, edits, empty events
+  if (!inbound.text && !inbound.mediaFilename && inbound.messageType === 'text') return;
 
-      const phone = remoteJid.replace('@s.whatsapp.net', '').replace('@c.us', '');
-      const messageText = msg.message?.conversation || msg.message?.extendedTextMessage?.text || msg.body || '';
-      const messageId = msg.key?.id || msg.id;
-
-      // Skip if no text
-      if (!messageText && !msg.message?.imageMessage && !msg.message?.documentMessage) return;
-
-      // Meta sends the same webhook again when the answer is slow. Do not answer twice.
-      if (messageId) {
-        const seen = await pool.query(
-          'SELECT 1 FROM messages WHERE tenant_id = $1 AND whatsapp_message_id = $2 LIMIT 1',
-          [tenantId, messageId]
-        );
-        if (seen.rows.length > 0) return;
-      }
-
-      // Find or create lead
-      let leadRes = await pool.query('SELECT * FROM leads WHERE tenant_id = $1 AND phone = $2', [tenantId, phone]);
-      let lead: any;
-
-      if (leadRes.rows.length === 0) {
-        // Create new lead
-        const insertRes = await pool.query(
-          `INSERT INTO leads (tenant_id, phone, source, status, consent_given, consent_at, first_contact_at)
-           VALUES ($1, $2, 'whatsapp', 'new', true, NOW(), NOW()) RETURNING *`,
-          [tenantId, phone]
-        );
-        lead = insertRes.rows[0];
-
-        await pool.query(
-          `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
-           VALUES ($1, $2, 'lead_created', 'New lead from WhatsApp')`,
-          [tenantId, lead.id]
-        );
-      } else {
-        lead = leadRes.rows[0];
-      }
-
-      // Handle opt-out
-      const settings = await getTenantSettings(tenantId);
-      const optoutKeywords = settings?.optout_keywords || ['stop', 'unsubscribe'];
-      const lowerText = messageText.toLowerCase();
-      if (optoutKeywords.some((k: string) => lowerText.includes(k.toLowerCase()))) {
-        await pool.query(
-          `UPDATE leads SET opted_out = true, opted_out_at = NOW(), status = 'opted_out', last_activity_at = NOW() WHERE id = $1`,
-          [lead.id]
-        );
-        // Cancel pending follow-ups
-        await pool.query(
-          `UPDATE follow_ups SET status = 'cancelled' WHERE lead_id = $1 AND status = 'pending'`,
-          [lead.id]
-        );
-        await sendAutoReply(tenantId, phone, 'You have been unsubscribed. You will no longer receive messages from us. Reply START to re-subscribe.');
-        return;
-      }
-
-      // Find or create conversation
-      let convRes = await pool.query(
-        'SELECT * FROM conversations WHERE lead_id = $1 AND tenant_id = $2 AND status != $3 ORDER BY created_at DESC LIMIT 1',
-        [lead.id, tenantId, 'closed']
-      );
-      let conv: any;
-      if (convRes.rows.length === 0) {
-        const insertConv = await pool.query(
-          `INSERT INTO conversations (tenant_id, lead_id, whatsapp_chat_id, status) VALUES ($1, $2, $3, 'open') RETURNING *`,
-          [tenantId, lead.id, remoteJid]
-        );
-        conv = insertConv.rows[0];
-      } else {
-        conv = convRes.rows[0];
-      }
-
-      // Save inbound message
-      await pool.query(
-        `INSERT INTO messages (tenant_id, conversation_id, lead_id, direction, message_type, content, whatsapp_message_id, sent_by)
-         VALUES ($1, $2, $3, 'inbound', 'text', $4, $5, 'bot')`,
-        [tenantId, conv.id, lead.id, messageText, messageId]
-      );
-
-      // Update conversation
-      await pool.query(
-        'UPDATE conversations SET last_message_at = NOW(), unread_count = unread_count + 1 WHERE id = $1',
-        [conv.id]
-      );
-
-      // Update lead last activity
-      await pool.query('UPDATE leads SET last_activity_at = NOW() WHERE id = $1', [lead.id]);
-
-      // Cancel pending follow-ups (prospect responded)
-      await pool.query(
-        `UPDATE follow_ups SET status = 'cancelled' WHERE lead_id = $1 AND status = 'pending'`,
-        [lead.id]
-      );
-
-      // Has the bot already answered this lead? The first reply is always the welcome message.
-      const outRes = await pool.query(
-        "SELECT COUNT(*)::int AS c FROM messages WHERE conversation_id = $1 AND direction = 'outbound'",
-        [conv.id]
-      );
-      const isFirstMessage = (outRes.rows[0]?.c || 0) === 0;
-
-      // Process with AI / bot logic
-      await processLeadMessage(tenantId, lead, conv, messageText, settings, isFirstMessage);
-  } catch (err) {
-    console.error('Handle incoming message error:', err);
-  }
-}
-
-async function sendAutoReply(tenantId: string, phone: string, text: string) {
-  const service = await getWhatsAppService(tenantId);
-  if (service) {
-    try {
-      await service.sendText(phone, text);
-    } catch (e) {
-      console.error('Auto reply error:', e);
-    }
-  }
-}
-
-// Process lead message with state machine + AI
-async function processLeadMessage(tenantId: string, lead: any, conv: any, text: string, settings: any, isFirstMessage = false) {
-  const service = await getWhatsAppService(tenantId);
-  // Documents are queued here and sent after the reply, so they keep the right order.
-  let pendingDocs: (() => Promise<void>) | null = null;
-
-  const lowerText = text.toLowerCase().trim();
-
-  // State machine for lead collection
-  let reply = '';
-  let newStatus = lead.status;
-
-  // If lead is new or being collected, continue collection
-  if (['new', 'contacted', 'info_collected'].includes(lead.status)) {
-    if (!lead.full_name) {
-      // First answer is the welcome message, so a greeting like "hi" is not saved as the name.
-      if (isFirstMessage) {
-        reply = settings?.welcome_message || 'Hello! Welcome! 👋\n\nI\'m here to help you. To get started, could you please tell me your full name?';
-      } else
-      // Ask for name
-      if (text.length > 1 && !text.includes('@')) {
-        // Treat as name
-        await pool.query('UPDATE leads SET full_name = $1, status = $2, last_activity_at = NOW() WHERE id = $3', [text, 'info_collected', lead.id]);
-        reply = `Nice to meet you, ${text}! 😊\n\nCould you please share your email address so we can send you more information?`;
-        newStatus = 'info_collected';
-      } else {
-        reply = settings?.welcome_message || 'Hello! Welcome! 👋\n\nI\'m here to help you. To get started, could you please tell me your full name?';
-      }
-    } else if (!lead.email) {
-      // Validate email
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (emailRegex.test(text)) {
-        await pool.query('UPDATE leads SET email = $1, last_activity_at = NOW() WHERE id = $2', [text, lead.id]);
-        reply = `Thank you! 📧\n\nCould you please share your location (city/country)?`;
-      } else {
-        reply = 'That doesn\'t look like a valid email. Could you please share a valid email address?';
-      }
-    } else if (!lead.location) {
-      await pool.query('UPDATE leads SET location = $1, last_activity_at = NOW() WHERE id = $2', [text, lead.id]);
-      reply = `Great! 📍\n\nWhat product or service are you interested in?`;
-    } else if (!lead.product_interest) {
-      await pool.query('UPDATE leads SET product_interest = $1, status = $2, last_activity_at = NOW() WHERE id = $3', [text, 'qualified', lead.id]);
-      reply = `Excellent choice! 🎯\n\nLet me gather the relevant requirements and send them to you. One moment please...`;
-      newStatus = 'qualified';
-
-      // Auto-send requirements
-      pendingDocs = async () => {
-        try {
-          const reqRes = await pool.query(
-            `SELECT * FROM requirements WHERE tenant_id = $1 AND is_active = true ORDER BY sort_order`,
-            [tenantId]
-          );
-          const relevant = reqRes.rows.filter((r: any) =>
-            !r.applies_to_products || r.applies_to_products.length === 0 ||
-            r.applies_to_products.includes(text)
-          );
-
-          const waService = await getWhatsAppService(tenantId);
-
-          // Save each file or text we send, with the WhatsApp message id Meta returns.
-          const recordSent = async (res: any, content: string) => {
-            await pool.query(
-              `INSERT INTO messages (tenant_id, conversation_id, lead_id, direction, message_type, content, whatsapp_message_id, sent_by)
-               VALUES ($1, $2, $3, 'outbound', 'text', $4, $5, 'bot')`,
-              [tenantId, conv.id, lead.id, content, extractMessageId(res)]
-            );
-          };
-
-          if (relevant.length > 0) {
-            if (waService) {
-              for (const r of relevant) {
-                if (r.file_url) {
-                  const fullUrl = r.file_url.startsWith('http') ? r.file_url : `${process.env.BASE_URL || ''}${r.file_url}`;
-                  const res = await waService.sendMedia(lead.phone, fullUrl, r.file_mime_type?.startsWith('image') ? 'image' : 'document', r.title, r.file_name);
-                  await recordSent(res, `📄 ${r.title}`);
-                } else if (r.external_link) {
-                  const body = `📄 ${r.title}\n${r.description || ''}\n\nLink: ${r.external_link}`;
-                  await recordSent(await waService.sendText(lead.phone, body), body);
-                } else if (r.description) {
-                  const body = `📄 ${r.title}\n${r.description}`;
-                  await recordSent(await waService.sendText(lead.phone, body), body);
-                }
-                await pool.query(
-                  `INSERT INTO lead_requirements (tenant_id, lead_id, requirement_id, sent_via) VALUES ($1,$2,$3,'whatsapp') ON CONFLICT DO NOTHING`,
-                  [tenantId, lead.id, r.id]
-                );
-              }
-              await pool.query(
-                `UPDATE leads SET status = 'requirements_sent', requirements_sent_at = NOW(), last_activity_at = NOW() WHERE id = $1`,
-                [lead.id]
-              );
-              const closing = `\n✅ I've sent you all the relevant information. Do you have any questions about what was shared?\n\nFeel free to ask anything!`;
-              await recordSent(await waService.sendText(lead.phone, closing), closing);
-            }
-          } else {
-            const body = 'I don\'t have specific documents for that yet, but I\'ll connect you with our team for more details. Is there anything else I can help with?';
-            const res = await waService?.sendText(lead.phone, body);
-            if (waService) await recordSent(res, body);
-          }
-        } catch (e) {
-          console.error('Auto-send requirements error:', e);
-        }
-      };
-    } else {
-      // All info collected - use AI
-      reply = await getAIResponse(tenantId, lead, text, settings);
-    }
-  } else {
-    // Lead has info - use AI for general questions
-    reply = await getAIResponse(tenantId, lead, text, settings);
-  }
-
-  if (reply) {
-    // Keep the WhatsApp message id Meta returns, so every reply can be traced.
-    let waId: string | null = null;
-    if (service) {
-      try {
-        const sent = await service.sendText(lead.phone, reply);
-        waId = extractMessageId(sent);
-      } catch (e) { console.error('Send reply error:', e); }
-    }
-
-    // Save outbound message
-    await pool.query(
-      `INSERT INTO messages (tenant_id, conversation_id, lead_id, direction, message_type, content, whatsapp_message_id, sent_by)
-       VALUES ($1, $2, $3, 'outbound', 'text', $4, $5, 'bot')`,
-      [tenantId, conv.id, lead.id, reply, waId]
+  // Meta sends the same webhook again when the answer is slow. Do not answer twice.
+  if (inbound.messageId) {
+    const seen = await pool.query(
+      'SELECT 1 FROM messages WHERE tenant_id = $1 AND whatsapp_message_id = $2 LIMIT 1',
+      [tenantId, inbound.messageId]
     );
+    if (seen.rows.length > 0) return;
+  }
 
+  // Find or create lead. Match formatted legacy numbers too (e.g. "+234 801...").
+  let leadRes = await pool.query('SELECT * FROM leads WHERE tenant_id = $1 AND phone = $2 LIMIT 1', [tenantId, inbound.phone]);
+  if (leadRes.rows.length === 0) {
+    leadRes = await pool.query(
+      `SELECT * FROM leads WHERE tenant_id = $1 AND regexp_replace(phone, '[^0-9]', '', 'g') = $2
+       ORDER BY created_at LIMIT 1`,
+      [tenantId, inbound.phone]
+    );
+  }
+
+  let lead: any;
+  if (leadRes.rows.length === 0) {
+    const insertRes = await pool.query(
+      `INSERT INTO leads (tenant_id, phone, source, status, first_contact_at, last_activity_at, whatsapp_chat_id)
+       VALUES ($1, $2, 'whatsapp', 'new', NOW(), NOW(), $3) RETURNING *`,
+      [tenantId, inbound.phone, inbound.remoteJid]
+    );
+    lead = insertRes.rows[0];
+    await pool.query(
+      `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
+       VALUES ($1, $2, 'lead_created', 'New lead from WhatsApp')`,
+      [tenantId, lead.id]
+    );
+  } else {
+    lead = leadRes.rows[0];
+    await pool.query(
+      `UPDATE leads SET whatsapp_chat_id = $1, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3`,
+      [inbound.remoteJid, lead.id, tenantId]
+    );
+  }
+
+  // Find or create conversation
+  let convRes = await pool.query(
+    `SELECT * FROM conversations WHERE lead_id = $1 AND tenant_id = $2 AND status != 'closed'
+     ORDER BY created_at DESC LIMIT 1`,
+    [lead.id, tenantId]
+  );
+  let conv: any;
+  if (convRes.rows.length === 0) {
+    const insertConv = await pool.query(
+      `INSERT INTO conversations (tenant_id, lead_id, whatsapp_chat_id, status) VALUES ($1, $2, $3, 'bot') RETURNING *`,
+      [tenantId, lead.id, inbound.remoteJid]
+    );
+    conv = insertConv.rows[0];
+  } else {
+    conv = convRes.rows[0];
+  }
+
+  // Save inbound message
+  await pool.query(
+    `INSERT INTO messages
+       (tenant_id, conversation_id, lead_id, direction, message_type, content, media_filename, media_mime_type, whatsapp_message_id, sent_by)
+     VALUES ($1, $2, $3, 'inbound', $4, $5, $6, $7, $8, 'system')`,
+    [
+      tenantId,
+      conv.id,
+      lead.id,
+      inbound.messageType,
+      inbound.displayText,
+      inbound.mediaFilename,
+      inbound.mediaMimeType,
+      inbound.messageId,
+    ]
+  );
+
+  await pool.query(
+    'UPDATE conversations SET last_message_at = NOW(), unread_count = unread_count + 1 WHERE id = $1',
+    [conv.id]
+  );
+  await pool.query('UPDATE leads SET last_activity_at = NOW() WHERE id = $1 AND tenant_id = $2', [lead.id, tenantId]);
+
+  const settings = (await getTenantSettings(tenantId)) || {};
+  const service = await getWhatsAppService(tenantId);
+  const keywordText = normalizeKeywordText(inbound.text);
+
+  // Resubscribe command (we promise "Reply START" in the opt-out message).
+  if (lead.opted_out && keywordText && ['start', 'unstop', 'resubscribe', 'subscribe'].includes(keywordText)) {
+    const updated = await pool.query(
+      `UPDATE leads SET opted_out = false, opted_out_at = NULL,
+              status = CASE WHEN status = 'opted_out' THEN 'contacted' ELSE status END,
+              last_activity_at = NOW()
+       WHERE id = $1 AND tenant_id = $2 RETURNING *`,
+      [lead.id, tenantId]
+    );
+    lead = updated.rows[0] || { ...lead, opted_out: false };
+    await pool.query(
+      `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
+       VALUES ($1, $2, 'lead_resubscribed', 'Lead replied START and was subscribed again')`,
+      [tenantId, lead.id]
+    );
+    await sendBotReply(tenantId, service, lead, conv, "You're subscribed again. ✅ How can we help you today?");
+    return;
+  }
+
+  // Opt-out: match whole keywords/phrases, not substrings of unrelated words.
+  const rawKeywords = Array.isArray(settings.optout_keywords) ? settings.optout_keywords : ['stop', 'unsubscribe', 'opt out', 'cancel', 'no more'];
+  const optoutKeywords = rawKeywords.map((k: any) => normalizeKeywordText(String(k))).filter(Boolean);
+  if (keywordText && optoutKeywords.includes(keywordText)) {
+    if (!lead.opted_out) {
+      await pool.query(
+        `UPDATE leads SET opted_out = true, opted_out_at = NOW(), status = 'opted_out', last_activity_at = NOW()
+         WHERE id = $1 AND tenant_id = $2`,
+        [lead.id, tenantId]
+      );
+      await pool.query(
+        `UPDATE follow_ups SET status = 'cancelled', locked_until = NULL, updated_at = NOW()
+         WHERE lead_id = $1 AND tenant_id = $2 AND status IN ('pending', 'processing')`,
+        [lead.id, tenantId]
+      );
+      await pool.query(
+        `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
+         VALUES ($1, $2, 'lead_opted_out', 'Lead opted out on WhatsApp')`,
+        [tenantId, lead.id]
+      );
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        'You have been unsubscribed. You will no longer receive messages from us. Reply START to re-subscribe.'
+      );
+    }
+    return;
+  }
+
+  // Opted-out leads are not answered automatically. Staff can still see the
+  // message in the inbox, and START above re-subscribes them.
+  if (lead.opted_out) return;
+
+  // Human takeover: store the message, but do not let the bot answer for staff.
+  if (conv.status === 'human') return;
+
+  // Do not cancel pending follow-ups just because the lead replied; the follow-up
+  // engine checks whether the conversation is active or waiting for a reply.
+  const outRes = await pool.query(
+    "SELECT COUNT(*)::int AS c FROM messages WHERE conversation_id = $1 AND direction = 'outbound'",
+    [conv.id]
+  );
+  const hasBotReplied = (outRes.rows[0]?.c || 0) > 0;
+
+  // Re-read the lead so recent staff edits are respected.
+  const freshLead = await pool.query('SELECT * FROM leads WHERE id = $1 AND tenant_id = $2', [lead.id, tenantId]);
+  lead = freshLead.rows[0] || lead;
+
+  await processLeadMessage(tenantId, service, lead, conv, inbound, settings, hasBotReplied);
+}
+
+async function sendBotReply(
+  tenantId: string,
+  service: WhatsAppService | null,
+  lead: any,
+  conv: any,
+  text: string,
+  sentBy: 'bot' | 'ai' = 'bot'
+): Promise<boolean> {
+  if (!text || !text.trim()) return false;
+  if (!service) {
+    console.error('Bot reply skipped: WhatsApp is not configured for tenant', tenantId);
+    return false;
+  }
+  try {
+    const raw = await service.sendText(lead.phone, text);
+    await logOutboundMessage({
+      tenantId,
+      conversationId: conv.id,
+      leadId: lead.id,
+      content: text,
+      whatsappMessageId: extractMessageId(raw),
+      sentBy,
+    });
     await pool.query(
       `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
        VALUES ($1, $2, 'bot_reply', $3)`,
-      [tenantId, lead.id, reply.substring(0, 200)]
+      [tenantId, lead.id, text.substring(0, 200)]
+    );
+    return true;
+  } catch (err: any) {
+    console.error('Send bot reply error:', err?.response?.data || err?.message || err);
+    await pool.query(
+      `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
+       VALUES ($1, $2, 'bot_reply_failed', $3)`,
+      [tenantId, lead.id, `WhatsApp reply failed: ${providerErrorMessage(err)}`.slice(0, 300)]
+    ).catch(() => {});
+    return false;
+  }
+}
+
+function normalizeMatchText(value: any): string {
+  const words = String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+  return words
+    .map((word) => (word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word))
+    .join(' ');
+}
+
+// Match a requirement to the lead's product interest (case-insensitive, tolerant
+// of simple plurals and partial phrases). Requirements with no product tags apply
+// to every product.
+export function matchesProduct(requirement: any, productText: string): boolean {
+  const tags: string[] = Array.isArray(requirement.applies_to_products)
+    ? requirement.applies_to_products.filter(Boolean)
+    : [];
+  if (tags.length === 0) return true;
+  const hay = normalizeMatchText(productText);
+  if (!hay) return false;
+  const hayWords = hay.split(' ');
+  return tags.some((tag) => {
+    const needle = normalizeMatchText(tag);
+    if (!needle) return false;
+    if (hay.includes(needle)) return true;
+    const needleWords = needle.split(' ');
+    if (needleWords.every((word) => hayWords.includes(word))) return true;
+    if (needle.includes(hay) && hay.length >= 3) return true;
+    const hayWithoutStop = hayWords.filter((w) => w.length >= 3);
+    return hayWithoutStop.length === 1 && needle.includes(hayWithoutStop[0]) && hayWithoutStop[0].length >= 4;
+  });
+}
+
+async function autoSendRequirements(
+  tenantId: string,
+  service: WhatsAppService | null,
+  lead: any,
+  conv: any,
+  settings: any
+): Promise<void> {
+  try {
+    const reqRes = await pool.query(
+      `SELECT * FROM requirements WHERE tenant_id = $1 AND is_active = true ORDER BY sort_order, created_at`,
+      [tenantId]
+    );
+    const relevant = reqRes.rows.filter((r: any) => matchesProduct(r, String(lead.product_interest || '')));
+
+    if (relevant.length === 0) {
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        "I don't have specific documents for that yet, but I'll connect you with our team for more details. Is there anything else I can help with?"
+      );
+      return;
+    }
+
+    const result = await sendRequirementsToLead({
+      tenantId,
+      lead,
+      requirements: relevant,
+      channel: 'whatsapp',
+      sentBy: 'bot',
+      conversationId: conv.id,
+    });
+
+    if (result.sent.length > 0) {
+      await pool.query(
+        `UPDATE leads SET status = 'requirements_sent', requirements_sent_at = NOW(),
+                consent_given = true, consent_at = COALESCE(consent_at, NOW()), last_activity_at = NOW()
+         WHERE id = $1 AND tenant_id = $2`,
+        [lead.id, tenantId]
+      );
+      await pool.query(
+        `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
+         VALUES ($1, $2, 'requirements_sent', $3)`,
+        [tenantId, lead.id, `Sent ${result.sent.length} requirement(s) automatically via WhatsApp`]
+      );
+      if (result.failed.length > 0) {
+        const detail = result.failed.map((f) => `${f.title} (${f.error})`).join('; ').slice(0, 500);
+        await pool.query(
+          `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
+           VALUES ($1, $2, 'requirements_send_failed', $3)`,
+          [tenantId, lead.id, `Could not send ${result.failed.length} requirement(s): ${detail}`]
+        );
+      }
+      const closing = result.failed.length > 0
+        ? "I've sent you the information I have available right now. A team member will follow up with the rest shortly.\n\nDo you have any questions about what was shared?"
+        : "✅ I've sent you all the relevant information. Do you have any questions about what was shared?\n\nFeel free to ask anything!";
+      await sendBotReply(tenantId, service, lead, conv, closing);
+
+      try {
+        await scheduleLeadFollowUps(tenantId, lead.id, settings);
+      } catch (err) {
+        console.error('Schedule follow-ups error:', err);
+      }
+    } else {
+      const reason = result.channelErrors.join('; ') || 'Unknown WhatsApp error';
+      await pool.query(
+        `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
+         VALUES ($1, $2, 'requirements_send_failed', $3)`,
+        [tenantId, lead.id, `Could not send requirements: ${reason.slice(0, 500)}`]
+      );
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        "I'm sorry, I couldn't send the documents right now. A member of our team will follow up with you shortly."
+      );
+    }
+  } catch (err: any) {
+    console.error('Auto-send requirements error:', err?.message || err);
+    await pool.query(
+      `INSERT INTO lead_activities (tenant_id, lead_id, activity_type, description)
+       VALUES ($1, $2, 'requirements_send_failed', $3)`,
+      [tenantId, lead.id, `Could not send requirements: ${(err?.message || 'Unknown error').slice(0, 500)}`]
+    ).catch(() => {});
+    await sendBotReply(
+      tenantId,
+      service,
+      lead,
+      conv,
+      "I'm sorry, I couldn't send the documents right now. A member of our team will follow up with you shortly."
     );
   }
-
-  if (pendingDocs) {
-    await pendingDocs();
-    pendingDocs = null;
-  }
 }
 
-async function getAIResponse(tenantId: string, lead: any, userMessage: string, settings: any): Promise<string> {
-  if (!settings?.ai_api_key) {
-    return "Thank you for your message! A member of our team will get back to you shortly.";
+// Main bot logic: guided collection with interruption handling, then AI conversation.
+async function processLeadMessage(
+  tenantId: string,
+  service: WhatsAppService | null,
+  leadIn: any,
+  conv: any,
+  inbound: { text: string; displayText: string; messageType: string },
+  settings: any,
+  hasBotReplied: boolean
+): Promise<void> {
+  let lead = { ...leadIn };
+  const text = String(inbound.text || '').trim();
+  const isCollecting = COLLECTION_STATUSES.includes(lead.status);
+
+  if (isCollecting) {
+    let nextField = missingField(lead);
+
+    // First contact: greet the lead, but do not throw away a substantive first
+    // message (a name, product, or question). Greetings and attachments get the
+    // full welcome prompt; anything else gets the greeting and is processed below.
+    if (!hasBotReplied) {
+      if (nextField && (!text || isGreeting(text))) {
+        await sendBotReply(tenantId, service, lead, conv, buildWelcomeMessage(settings, nextField));
+        return;
+      }
+      await sendBotReply(tenantId, service, lead, conv, baseWelcomeMessage(settings));
+    }
+
+    // Every field is already present (e.g. a manually created lead who wrote in).
+    if (!nextField) {
+      await pool.query(
+        "UPDATE leads SET status = 'qualified', last_activity_at = NOW() WHERE id = $1 AND tenant_id = $2",
+        [lead.id, tenantId]
+      );
+      lead.status = 'qualified';
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        'Thanks! Let me gather the relevant information for you. One moment please...'
+      );
+      await autoSendRequirements(tenantId, service, lead, conv, settings);
+      return;
+    }
+
+    // The lead sent an attachment with no text while we are still collecting details.
+    if (!text) {
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        `Thanks for sending that! I can only read text here. ${fieldPrompt(nextField)}`
+      );
+      return;
+    }
+
+    if (isGreeting(text)) {
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        `Hi there! 😊 ${fieldPrompt(nextField)}`
+      );
+      return;
+    }
+
+    // Let the lead ask questions mid-way instead of saving the question as their name/email/etc.
+    if (looksLikeQuestion(text)) {
+      if (settings?.ai_api_key) {
+        const label = nextField.replace(/_/g, ' ');
+        const answer = await getAIResponse({
+          tenantId,
+          lead,
+          conversationId: conv.id,
+          userMessage: text,
+          settings,
+          extraInstruction: `The lead is still in onboarding and has not yet provided their ${label}. First briefly answer their question using the business information. Then gently ask them for their ${label} again. Do not save or assume their ${label}. Do not invent details.`,
+        });
+        await sendBotReply(tenantId, service, lead, conv, answer, 'ai');
+      } else {
+        await sendBotReply(
+          tenantId,
+          service,
+          lead,
+          conv,
+          `I'd be happy to help with that! A member of our team will answer your question shortly. In the meantime, ${lowerFirst(fieldPrompt(nextField))}`
+        );
+      }
+      return;
+    }
+
+    if (nextField === 'full_name') {
+      const value = text.replace(/\s+/g, ' ').trim();
+      if (value.length < 2 || value.length > 100 || value.includes('@') || /^https?:\/\//i.test(value) || !/\p{L}/u.test(value)) {
+        await sendBotReply(tenantId, service, lead, conv, 'Please tell me your full name so I can help you.');
+        return;
+      }
+      await pool.query(
+        "UPDATE leads SET full_name = $1, status = CASE WHEN status IN ('new','contacted') THEN 'info_collected' ELSE status END, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3",
+        [value, lead.id, tenantId]
+      );
+      lead.full_name = value;
+      lead.status = 'info_collected';
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        `Nice to meet you, ${value}! 😊\n\nCould you please share your email address so we can send you more information?`
+      );
+      return;
+    }
+
+    if (nextField === 'email') {
+      const value = text.trim();
+      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) && value.length <= 254;
+      if (!validEmail) {
+        await sendBotReply(tenantId, service, lead, conv, "That doesn't look like a valid email. Could you please share a valid email address?");
+        return;
+      }
+      await pool.query(
+        'UPDATE leads SET email = $1, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3',
+        [value, lead.id, tenantId]
+      );
+      lead.email = value;
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        'Thank you! 📧\n\nCould you please share your location (city/country)?'
+      );
+      return;
+    }
+
+    if (nextField === 'location') {
+      const value = text.replace(/\s+/g, ' ').trim();
+      if (value.length < 2 || value.length > 150) {
+        await sendBotReply(tenantId, service, lead, conv, 'Please share your location as a city and country.');
+        return;
+      }
+      await pool.query(
+        'UPDATE leads SET location = $1, last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3',
+        [value, lead.id, tenantId]
+      );
+      lead.location = value;
+      await sendBotReply(
+        tenantId,
+        service,
+        lead,
+        conv,
+        'Great! 📍\n\nWhat product or service are you interested in?'
+      );
+      return;
+    }
+
+    // Product interest -> qualify the lead and send matching requirements.
+    const product = text.replace(/\s+/g, ' ').trim().slice(0, 150);
+    if (product.length < 2) {
+      await sendBotReply(tenantId, service, lead, conv, 'What product or service are you interested in?');
+      return;
+    }
+    await pool.query(
+      "UPDATE leads SET product_interest = $1, status = 'qualified', last_activity_at = NOW() WHERE id = $2 AND tenant_id = $3",
+      [product, lead.id, tenantId]
+    );
+    lead.product_interest = product;
+    lead.status = 'qualified';
+    await sendBotReply(
+      tenantId,
+      service,
+      lead,
+      conv,
+      'Excellent choice! 🎯\n\nLet me gather the relevant requirements and send them to you. One moment please...'
+    );
+    await autoSendRequirements(tenantId, service, lead, conv, settings);
+    return;
   }
 
-  try {
-    // Use a short timeout so the bot doesn't wait forever if the AI service is slow.
-    const timeout = setTimeout(() => {}, 8000);
-    const OpenAI = (await import('openai')).default;
-    const client = new OpenAI({
-      apiKey: settings.ai_api_key,
-      baseURL: settings.ai_api_url || undefined,
-    });
-
-    const systemPrompt = settings.ai_system_prompt || `You are a professional sales assistant. You help prospects learn about our products and services. 
-Never invent prices, requirements, or company policies. If you don't know something, say so and offer to connect them with a human representative.
-Be helpful, professional, and concise.`;
-
-    const context = `Lead info: Name: ${lead.full_name || 'Unknown'}, Email: ${lead.email || 'Not provided'}, Location: ${lead.location || 'Not provided'}, Product interest: ${lead.product_interest || 'Not specified'}`;
-
-    // Race the AI call against the timeout.
-    const completionPromise = client.chat.completions.create({
-      model: settings.ai_model || 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: `${systemPrompt}\n\n${context}` },
-        { role: 'user', content: userMessage },
-      ],
-      temperature: parseFloat(settings.ai_temperature || '0.7'),
-      max_tokens: parseInt(settings.ai_max_tokens || '500'),
-    });
-    const result = await Promise.race([completionPromise, new Promise((_, reject) => setTimeout(reject, 8000))]);
-    clearTimeout(timeout);
-
-    return result.choices[0]?.message?.content || "I'm sorry, I couldn't process that. Let me connect you with a team member.";
-  } catch (err: any) {
-    console.error('AI response error:', err.message);
-    return "Thank you for your message! I've noted your question and a team member will respond shortly.";
-  }
+  // Already qualified / in follow-up: use the AI assistant with conversation memory.
+  const userMessage = text || '[The lead sent an attachment or media message.]';
+  const answer = await getAIResponse({
+    tenantId,
+    lead,
+    conversationId: conv.id,
+    userMessage,
+    settings,
+  });
+  await sendBotReply(tenantId, service, lead, conv, answer, settings?.ai_api_key ? 'ai' : 'bot');
 }
+
+// Kept for backwards compatibility with any external import.
+export async function getAIFallbackResponse(tenantId: string, lead: any, text: string, settings: any) {
+  return getAIResponse({ tenantId, lead, userMessage: text, settings });
+}
+
+void TERMINAL_OR_OPTED_OUT;

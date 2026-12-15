@@ -14,7 +14,10 @@ export interface AuthRequest extends Request {
   };
 }
 
-export function authenticate(req: AuthRequest, res: Response, next: NextFunction) {
+// Verify the token, then load the current user from the database so role,
+// tenant and active-status changes take effect immediately instead of trusting
+// stale values embedded in an old token.
+export async function authenticate(req: AuthRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Authentication required' });
@@ -23,17 +26,37 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
   const token = authHeader.substring(7);
   try {
     const decoded = jwt.verify(token, config.jwtSecret) as any;
+    if (!decoded?.id) {
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+
+    const result = await pool.query(
+      'SELECT id, tenant_id, email, first_name, last_name, role, is_active FROM users WHERE id = $1',
+      [decoded.id]
+    );
+    const user = result.rows[0];
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+    if (!user.is_active) {
+      return res.status(403).json({ error: 'Account disabled' });
+    }
+
     req.user = {
-      id: decoded.id,
-      tenantId: decoded.tenantId,
-      email: decoded.email,
-      role: decoded.role,
-      firstName: decoded.firstName,
-      lastName: decoded.lastName,
+      id: user.id,
+      tenantId: user.tenant_id,
+      email: user.email,
+      role: user.role,
+      firstName: user.first_name,
+      lastName: user.last_name,
     };
     next();
-  } catch (err) {
-    return res.status(401).json({ error: 'Invalid or expired token' });
+  } catch (err: any) {
+    if (err?.name === 'TokenExpiredError' || err?.name === 'JsonWebTokenError') {
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+    console.error('Authentication error:', err);
+    return res.status(500).json({ error: 'Authentication failed' });
   }
 }
 
@@ -42,7 +65,8 @@ export function requireRole(...roles: string[]) {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    if (!roles.includes(req.user.role)) {
+    // super_admin always has full access unless a route explicitly says otherwise.
+    if (req.user.role !== 'super_admin' && !roles.includes(req.user.role)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
     next();

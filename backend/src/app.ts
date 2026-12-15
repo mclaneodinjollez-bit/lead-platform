@@ -2,8 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import path from 'path';
-import fs from 'fs';
+import crypto from 'crypto';
 import config from './config';
 import { processDueFollowUps } from './services/followup';
 
@@ -17,67 +16,132 @@ import webhookRoutes from './routes/webhooks';
 import auditRoutes from './routes/audit';
 import documentRoutes from './routes/documents';
 import fileRoutes from './routes/files';
+import userRoutes from './routes/users';
+import integrationRoutes from './routes/integrations';
 
 const app = express();
 
-// Ensure upload dir exists (not possible on read-only hosts such as Vercel).
-try {
-  if (!fs.existsSync(config.uploadDir)) {
-    fs.mkdirSync(config.uploadDir, { recursive: true });
-  }
-} catch {
-  // Files are stored in the database, so this folder is only a local convenience.
-}
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-app.use(cors({
-  origin: [config.frontendUrl, 'http://localhost:5173', 'http://localhost:3000'],
-  credentials: true,
-}));
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
 
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 500,
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use('/api/', limiter);
+// Only the configured frontend origin(s) get CORS headers. Same-origin requests
+// (the SPA calling the API on the same domain) do not need CORS headers.
+const allowedOrigins = new Set(
+  [config.frontendUrl, config.baseUrl]
+    .flatMap((value) => String(value || '').split(','))
+    .map((value) => value.trim().replace(/\/$/, ''))
+    .filter(Boolean)
+);
+if (!config.isProduction) {
+  allowedOrigins.add('http://localhost:5173');
+  allowedOrigins.add('http://localhost:3000');
+}
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/$/, '');
+      return callback(null, allowedOrigins.has(normalized));
+    },
+    credentials: true,
+  })
+);
 
-// Files saved in the database. Public, because WhatsApp and mail clients fetch them.
-app.use('/api/files', fileRoutes);
+// Keep the raw body so webhook signatures can be verified against what was sent.
+app.use(
+  express.json({
+    limit: '10mb',
+    verify: (req, _res, buf) => {
+      (req as any).rawBody = buf;
+    },
+  })
+);
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
-// Local upload folder (development only)
-app.use('/uploads', express.static(path.resolve(config.uploadDir)));
+function safeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(String(a || ''));
+  const right = Buffer.from(String(b || ''));
+  return left.length > 0 && left.length === right.length && crypto.timingSafeEqual(left, right);
+}
 
 // Health check
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString(), service: 'whatsapp-lead-platform' });
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), service: 'lead-platform' });
 });
 
-// Daily cron on hosts without a background worker. Needs CRON_SECRET when set.
+// Daily/serverless cron: send due follow-ups. Requires CRON_SECRET in production.
+// Vercel automatically sends "Authorization: Bearer <CRON_SECRET>" when the env var is set.
 app.get('/api/cron/followups', async (req, res) => {
-  const secret = process.env.CRON_SECRET;
-  if (secret && req.headers.authorization !== `Bearer ${secret}`) {
-    return res.status(401).json({ error: 'Unauthorized' });
+  const secret = process.env.CRON_SECRET || '';
+  if (secret) {
+    const provided = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!safeEqual(provided, secret)) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+  } else if (config.isProduction) {
+    return res.status(503).json({ error: 'CRON_SECRET is not configured.' });
   }
   try {
-    const processed = await processDueFollowUps();
+    const processed = await processDueFollowUps(100);
     res.json({ ok: true, processed });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Follow-up processing failed' });
   }
 });
 
-// Send due follow-ups now and then, even when no worker runs (serverless hosts).
+// Rate limiting
+const generalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.path.startsWith('/api/webhooks/'),
+});
+app.use('/api/', generalLimiter);
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use(['/api/auth/login', '/api/auth/register'], authLimiter);
+
+// Webhooks can receive bursts from providers; give them their own generous limit.
+const webhookLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 3000,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/webhooks/', webhookLimiter);
+
+// Files saved in the database. Access requires a valid expiring signature or login.
+app.use('/api/files', fileRoutes);
+
+// Public routes
+app.use('/api/auth', authRoutes);
+app.use('/api/webhooks', webhookRoutes);
+
+// On serverless hosts without Redis there is no long-running worker. When a warm
+// instance receives normal API traffic, use the opportunity to send anything due.
+// Never block webhooks, files, auth or cron requests with this scan.
 let lastScan = 0;
 app.use(async (req, _res, next) => {
   if (!process.env.REDIS_URL && Date.now() - lastScan > 60_000) {
     lastScan = Date.now();
     try {
-      await processDueFollowUps(10);
+      // Cap the wait so a slow mail/WhatsApp provider cannot hold up a user request.
+      const timeBudget = new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 8000);
+        if (typeof timer.unref === 'function') timer.unref();
+      });
+      await Promise.race([
+        processDueFollowUps(5).catch((err) => console.error('Follow-up scan failed:', err)),
+        timeBudget,
+      ]);
     } catch (err) {
       console.error('Follow-up scan failed:', err);
     }
@@ -85,18 +149,28 @@ app.use(async (req, _res, next) => {
   next();
 });
 
-app.use('/api/auth', authRoutes);
+// Authenticated API routes
 app.use('/api/leads', leadRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/requirements', requirementRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/settings', settingsRoutes);
-app.use('/api/webhooks', webhookRoutes);
+app.use('/api/integrations', integrationRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/documents', documentRoutes);
+app.use('/api/users', userRoutes);
 
 // Error handler
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (err?.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({ error: 'The file is too large.' });
+  }
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'The request body is too large.' });
+  }
+  if (err instanceof SyntaxError && 'body' in err) {
+    return res.status(400).json({ error: 'Invalid JSON body.' });
+  }
   console.error('Unhandled error:', err);
   res.status(500).json({ error: 'Internal server error' });
 });

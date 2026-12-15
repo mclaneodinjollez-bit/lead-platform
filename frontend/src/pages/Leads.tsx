@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Plus, Search, Download } from 'lucide-react';
 
 const STATUSES = ['new', 'contacted', 'info_collected', 'qualified', 'requirements_sent', 'follow_up', 'interested', 'application', 'acquired', 'not_interested', 'unqualified', 'lost', 'opted_out'];
@@ -14,12 +15,16 @@ export default function Leads() {
   const [total, setTotal] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
   const [newLead, setNewLead] = useState({ phone: '', full_name: '', email: '', location: '', product_interest: '' });
+  const [exporting, setExporting] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const { user } = useAuth();
+  const canEdit = user?.role !== 'viewer';
   const navigate = useNavigate();
 
-  const fetchLeads = async () => {
+  const fetchLeads = async (pageNumber = page) => {
     setLoading(true);
     try {
-      const params: any = { page, limit: 20 };
+      const params: any = { page: pageNumber, limit: 20 };
       if (search) params.search = search;
       if (statusFilter) params.status = statusFilter;
       const res = await api.get('/leads', { params });
@@ -32,19 +37,57 @@ export default function Leads() {
     }
   };
 
-  useEffect(() => { fetchLeads(); }, [page, statusFilter]);
+  useEffect(() => { fetchLeads(page); }, [page, statusFilter]);
 
-  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setPage(1); fetchLeads(); };
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPage(1);
+    fetchLeads(1);
+  };
+
+  const handleExport = async () => {
+    setActionError('');
+    setExporting(true);
+    try {
+      const res = await api.get('/leads/export/csv', { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const disposition = String(res.headers['content-disposition'] || '');
+      const match = /filename="?([^";]+)"?/i.exec(disposition);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = match?.[1] || 'leads.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      let message = 'Could not export leads.';
+      const data = err?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await data.text());
+          message = parsed.error || message;
+        } catch {
+          // keep default message
+        }
+      }
+      setActionError(message);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const createLead = async (e: React.FormEvent) => {
     e.preventDefault();
+    setActionError('');
     try {
       await api.post('/leads', newLead);
       setShowCreate(false);
       setNewLead({ phone: '', full_name: '', email: '', location: '', product_interest: '' });
-      fetchLeads();
+      setPage(1);
+      fetchLeads(1);
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed');
+      setActionError(err.response?.data?.error || 'Failed to create lead');
     }
   };
 
@@ -67,19 +110,29 @@ export default function Leads() {
         <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Leads</h1>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
           <button
-            onClick={() => window.open('/api/leads/export/csv', '_blank')}
-            className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 sm:px-4"
+            onClick={handleExport}
+            disabled={exporting}
+            className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
           >
-            <Download size={16} className="shrink-0" /> Export
+            <Download size={16} className="shrink-0" /> {exporting ? 'Exporting...' : 'Export'}
           </button>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-3 text-sm font-medium text-white transition-colors hover:bg-green-700 sm:px-4"
-          >
-            <Plus size={16} className="shrink-0" /> New Lead
-          </button>
+          {canEdit && (
+            <button
+              onClick={() => setShowCreate(true)}
+              className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-3 text-sm font-medium text-white transition-colors hover:bg-green-700 sm:px-4"
+            >
+              <Plus size={16} className="shrink-0" /> New Lead
+            </button>
+          )}
         </div>
       </div>
+
+      {actionError && (
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <span className="min-w-0 break-words">{actionError}</span>
+          <button type="button" onClick={() => setActionError('')} className="shrink-0 text-xs font-medium underline">Dismiss</button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="mb-5 rounded-xl border border-gray-100 bg-white p-3 shadow-sm sm:mb-6 sm:p-4">

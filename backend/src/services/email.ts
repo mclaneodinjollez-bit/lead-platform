@@ -1,24 +1,63 @@
 import nodemailer from 'nodemailer';
-import pool from '../db/connection';
-import { getTenantSettings } from '../routes/settings';
+import { getTenantSettings } from './tenant-settings';
+import { getEmailOAuthConfig, refreshOAuthAccessToken, type EmailOAuthProvider } from './email-oauth';
+import { signFilePath } from '../utils/file-links';
+
+function escapeHtml(value: any): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeHttpUrl(value: any): string | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.toString();
+  } catch {
+    // Ignore malformed links.
+  }
+  return null;
+}
 
 export class EmailService {
   private transporter: nodemailer.Transporter;
   private fromName: string;
   private fromEmail: string;
 
-  constructor(settings: any) {
-    this.transporter = nodemailer.createTransport({
-      host: settings.smtp_host,
-      port: settings.smtp_port || 587,
-      secure: settings.smtp_secure || false,
-      auth: {
-        user: settings.smtp_user,
-        pass: settings.smtp_password,
-      },
-    });
+  constructor(settings: any, oauthAccessToken?: string | null) {
+    const oauthConfig = oauthAccessToken ? getEmailOAuthConfig(settings.email_auth_type) : null;
+    const auth = oauthAccessToken
+      ? {
+          type: 'OAuth2',
+          user: settings.smtp_user || settings.email_connected_email || settings.smtp_from_email,
+          clientId: oauthConfig?.clientId || '',
+          clientSecret: oauthConfig?.clientSecret || '',
+          refreshToken: settings.email_oauth_refresh_token,
+          accessToken: oauthAccessToken,
+        }
+      : {
+          user: settings.smtp_user,
+          pass: settings.smtp_password,
+        };
+
+    const transportOptions: any = {
+      host: settings.smtp_host || oauthConfig?.smtpHost,
+      port: settings.smtp_port || oauthConfig?.smtpPort || 587,
+      secure: settings.smtp_secure ?? oauthConfig?.smtpSecure ?? false,
+      auth,
+    };
+    this.transporter = nodemailer.createTransport(transportOptions);
     this.fromName = settings.smtp_from_name || 'Sales Team';
     this.fromEmail = settings.smtp_from_email || settings.smtp_user;
+  }
+
+  get sender(): string {
+    return this.fromEmail;
   }
 
   // Check that the SMTP server accepts our login.
@@ -41,35 +80,54 @@ export class EmailService {
   async sendWelcomeEmail(to: string, name: string, businessName: string): Promise<any> {
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #25D366;">Welcome to ${businessName}!</h2>
-        <p>Dear ${name || 'Valued Customer'},</p>
+        <h2 style="color: #25D366;">Welcome to ${escapeHtml(businessName)}!</h2>
+        <p>Dear ${escapeHtml(name || 'Valued Customer')},</p>
         <p>Thank you for reaching out to us. We're excited to connect with you!</p>
         <p>Our team will be in touch shortly to assist you with your inquiry.</p>
         <p>If you have any questions in the meantime, feel free to reply to this email.</p>
         <br>
-        <p>Best regards,<br>${businessName} Team</p>
+        <p>Best regards,<br>${escapeHtml(businessName)} Team</p>
       </div>
     `;
     return this.sendEmail(to, `Welcome to ${businessName}!`, html);
   }
 
-  async sendRequirementsEmail(to: string, name: string, businessName: string, requirements: any[]): Promise<any> {
+  // Send selected requirements to a lead. Files and external links are included.
+  async sendRequirementsEmail(
+    to: string,
+    name: string,
+    businessName: string,
+    requirements: any[],
+    baseUrl?: string
+  ): Promise<any> {
+    const base = (baseUrl || '').replace(/\/$/, '');
     let reqHtml = '';
     for (const r of requirements) {
-      reqHtml += `<li><strong>${r.title}</strong> - ${r.description || ''}`;
-      if (r.external_link) reqHtml += ` <a href="${r.external_link}">Link</a>`;
+      reqHtml += `<li><strong>${escapeHtml(r.title)}</strong>`;
+      if (r.description) reqHtml += ` - ${escapeHtml(r.description)}`;
+      if (r.file_url) {
+        const signedPath = /^https?:\/\//i.test(r.file_url)
+          ? r.file_url
+          : `${base}${signFilePath(r.file_url, 30 * 24 * 3600)}`;
+        const link = safeHttpUrl(signedPath);
+        if (link) {
+          reqHtml += ` <a href="${escapeHtml(link)}">Download ${escapeHtml(r.file_name || r.title)}</a>`;
+        }
+      }
+      const ext = safeHttpUrl(r.external_link);
+      if (ext) reqHtml += ` <a href="${escapeHtml(ext)}">Open link</a>`;
       reqHtml += '</li>';
     }
 
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <h2 style="color: #25D366;">Your Requirements & Information</h2>
-        <p>Dear ${name || 'Valued Customer'},</p>
+        <p>Dear ${escapeHtml(name || 'Valued Customer')},</p>
         <p>Thank you for your interest. Please find the requested information below:</p>
         <ul>${reqHtml}</ul>
         <p>If you have any questions, please don't hesitate to reach out.</p>
         <br>
-        <p>Best regards,<br>${businessName} Team</p>
+        <p>Best regards,<br>${escapeHtml(businessName)} Team</p>
       </div>
     `;
     return this.sendEmail(to, `Requirements & Information - ${businessName}`, html);
@@ -78,12 +136,12 @@ export class EmailService {
   async sendFollowUpEmail(to: string, name: string, businessName: string, message: string): Promise<any> {
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #25D366;">Follow-up from ${businessName}</h2>
-        <p>Dear ${name || 'Valued Customer'},</p>
-        <p>${message}</p>
+        <h2 style="color: #25D366;">Follow-up from ${escapeHtml(businessName)}</h2>
+        <p>Dear ${escapeHtml(name || 'Valued Customer')},</p>
+        <p>${escapeHtml(message).replace(/\n/g, '<br>')}</p>
         <p>If you have any questions, please reply to this email or message us on WhatsApp.</p>
         <br>
-        <p>Best regards,<br>${businessName} Team</p>
+        <p>Best regards,<br>${escapeHtml(businessName)} Team</p>
       </div>
     `;
     return this.sendEmail(to, `Follow-up - ${businessName}`, html);
@@ -92,7 +150,21 @@ export class EmailService {
 
 export async function getEmailService(tenantId: string): Promise<EmailService | null> {
   const settings = await getTenantSettings(tenantId);
-  if (!settings || !settings.smtp_host || !settings.smtp_user) {
+  if (!settings) return null;
+
+  const authType = settings.email_auth_type || 'smtp';
+  if (authType === 'google' || authType === 'microsoft') {
+    if (!settings.email_oauth_refresh_token) return null;
+    try {
+      const accessToken = await refreshOAuthAccessToken(authType as EmailOAuthProvider, settings.email_oauth_refresh_token);
+      return new EmailService(settings, accessToken);
+    } catch (err: any) {
+      console.error('Email OAuth token refresh failed:', err?.response?.data?.error_description || err?.message || err);
+      return null;
+    }
+  }
+
+  if (!settings.smtp_host || !settings.smtp_user || !settings.smtp_password) {
     return null;
   }
   return new EmailService(settings);

@@ -12,6 +12,7 @@ import Requirements from './pages/Requirements';
 import Settings from './pages/Settings';
 import Documents from './pages/Documents';
 import FollowUps from './pages/FollowUps';
+import Team from './pages/Team';
 import AuditLogs from './pages/AuditLogs';
 import Layout from './components/Layout';
 
@@ -43,6 +44,7 @@ function AppRoutes() {
         <Route path="requirements" element={<Requirements />} />
         <Route path="documents" element={<Documents />} />
         <Route path="followups" element={<FollowUps />} />
+        <Route path="team" element={<Team />} />
         <Route path="settings" element={<Settings />} />
         <Route path="audit" element={<AuditLogs />} />
       </Route>

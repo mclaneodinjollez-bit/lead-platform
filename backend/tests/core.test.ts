@@ -1,0 +1,277 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import config from '../src/config';
+import { normalizePhone, toE164 } from '../src/utils/phone';
+import { renderTemplate } from '../src/utils/templates';
+import { defaultTemplateFor, buildFollowUpMessage, normalizeFollowUpRules } from '../src/services/followup';
+import { matchesProduct, isMetaWebhook } from '../src/services/whatsapp';
+import { signFilePath, signFileUrl, verifyFilePath } from '../src/utils/file-links';
+import { parseBody, httpUrlSchema, isUuid } from '../src/utils/validation';
+import { uploadError } from '../src/utils/files';
+import { escapeCsvCell } from '../src/utils/csv';
+import { validHmac, hmacHex } from '../src/routes/webhooks';
+import {
+  normalizeQrResponse,
+  ownerPhoneNumber,
+  toMetaNumber,
+  extractMessageId,
+} from '../src/services/whatsapp-client';
+import { buildOAuthUrl, decodeJwtEmail, getEmailOAuthConfig, oauthRedirectUri } from '../src/services/email-oauth';
+import { z } from 'zod';
+
+test('phone numbers are normalized to digits only', () => {
+  assert.equal(normalizePhone('+234 801-234-5678'), '2348012345678');
+  assert.equal(normalizePhone('(256) 700 000 000'), '256700000000');
+  assert.equal(normalizePhone(null), '');
+  assert.equal(toE164('+256 700 000 000'), '+256700000000');
+  assert.equal(toE164(''), '');
+});
+
+test('template placeholders are replaced and unknown ones kept', () => {
+  assert.equal(
+    renderTemplate('Hi {first_name}, about {topic} from {business}. {unknown}', {
+      first_name: 'Jane',
+      topic: 'the loan information',
+      business: 'Acme',
+    }),
+    'Hi Jane, about the loan information from Acme. {unknown}'
+  );
+  assert.equal(renderTemplate('', { first_name: 'Jane' }), '');
+  assert.equal(renderTemplate('No placeholders', { first_name: 'Jane' }), 'No placeholders');
+});
+
+test('default follow-up templates are chosen by follow-up number', () => {
+  assert.equal(defaultTemplateFor(0), defaultTemplateFor(1));
+  assert.equal(defaultTemplateFor(1), defaultTemplateFor(1));
+  assert.notEqual(defaultTemplateFor(1), defaultTemplateFor(2));
+  assert.equal(defaultTemplateFor(99), defaultTemplateFor(4));
+  assert.match(defaultTemplateFor(1), /\{first_name\}/);
+});
+
+test('follow-up message uses the lead details and business name', () => {
+  const lead = { full_name: 'Jane Doe', product_interest: 'Solar Panels' };
+  const message = buildFollowUpMessage(
+    { followup_number: 1, message_template: 'Hi {first_name}, about {topic} from {business}. Unknown {nope}.' },
+    lead,
+    'Acme'
+  );
+  assert.equal(message, 'Hi Jane, about the Solar Panels information from Acme. Unknown {nope}.');
+
+  const legacy = buildFollowUpMessage(
+    { followup_number: 2, message_template: 'Follow-up #2 for Jane Doe' },
+    lead,
+    'Acme'
+  );
+  assert.ok(legacy.startsWith('Hi Jane,'));
+  assert.ok(!legacy.includes('Follow-up #'));
+
+  const unnamed = buildFollowUpMessage(
+    { followup_number: 1, message_template: 'Hi {first_name} from {business}' },
+    { full_name: '', product_interest: '' },
+    'Acme'
+  );
+  assert.equal(unnamed, 'Hi there from Acme');
+});
+
+test('follow-up rules are normalized and clamped', () => {
+  const defaults = normalizeFollowUpRules(undefined);
+  assert.deepEqual(defaults, {
+    first_hours: 24,
+    second_days: 3,
+    third_days: 7,
+    max_followups: 3,
+    stop_on_reply: true,
+    channel: 'whatsapp',
+    whatsapp_template_name: '',
+  });
+
+  const custom = normalizeFollowUpRules({
+    first_hours: '48',
+    second_days: 9999,
+    third_days: 0,
+    max_followups: 99,
+    stop_on_reply: false,
+    channel: 'sms',
+    whatsapp_template_name: 'x'.repeat(200),
+  });
+  assert.equal(custom.first_hours, 48);
+  assert.equal(custom.second_days, 365);
+  assert.equal(custom.third_days, 1);
+  assert.equal(custom.max_followups, 3);
+  assert.equal(custom.stop_on_reply, false);
+  assert.equal(custom.channel, 'sms');
+  assert.equal(custom.whatsapp_template_name.length, 100);
+
+  const clamped = normalizeFollowUpRules({ first_hours: 0, max_followups: -5, channel: 'fax' });
+  assert.equal(clamped.first_hours, 1);
+  assert.equal(clamped.max_followups, 0);
+  assert.equal(clamped.channel, 'whatsapp');
+  assert.equal(normalizeFollowUpRules({ stop_on_reply: true }).stop_on_reply, true);
+});
+
+test('requirements match products case-insensitively and tolerate plurals', () => {
+  assert.equal(matchesProduct({ applies_to_products: [] }, ''), true);
+  assert.equal(matchesProduct({ applies_to_products: [] }, 'anything'), true);
+  assert.equal(matchesProduct({ applies_to_products: ['loan'] }, ''), false);
+  assert.equal(matchesProduct({ applies_to_products: ['loan'] }, 'Loans'), true);
+  assert.equal(matchesProduct({ applies_to_products: ['Solar Panels'] }, 'solar panel installation'), true);
+  assert.equal(matchesProduct({ applies_to_products: ['Car Insurance'] }, 'health cover'), false);
+  assert.equal(matchesProduct({ applies_to_products: ['business loan'] }, 'loan'), true);
+  assert.equal(matchesProduct({ applies_to_products: ['farm inputs'] }, 'fertilizer'), false);
+});
+
+test('Meta webhook payloads are detected by object type', () => {
+  assert.equal(isMetaWebhook({ object: 'whatsapp_business_account', entry: [] }), true);
+  assert.equal(isMetaWebhook({ object: 'whatsapp_business_account_other' }), false);
+  assert.equal(isMetaWebhook({ instance: 'my-business' }), false);
+  assert.equal(isMetaWebhook(null), false);
+});
+
+test('signed file links verify, reject tampering and reject expiry', () => {
+  const id = '123e4567-e89b-12d3-a456-426614174000';
+  const signedPath = signFilePath(`/api/files/${id}`, 3600);
+  const url = new URL(signedPath, 'https://example.com');
+  assert.equal(url.pathname, `/api/files/${id}`);
+  const exp = url.searchParams.get('exp');
+  const sig = url.searchParams.get('sig');
+  assert.ok(exp);
+  assert.ok(sig);
+  assert.equal(verifyFilePath(id, exp, sig), true);
+  assert.equal(verifyFilePath(id, exp, sig!.replace(/.$/, (c) => (c === 'a' ? 'b' : 'a'))), false);
+  assert.equal(verifyFilePath('223e4567-e89b-12d3-a456-426614174000', exp, sig), false);
+
+  const expiredExp = String(Math.floor(Date.now() / 1000) - 10);
+  const expiredSig = crypto.createHmac('sha256', config.encryptionKey).update(`${id}:${expiredExp}`).digest('hex');
+  assert.equal(verifyFilePath(id, expiredExp, expiredSig), false);
+
+  const withBase = signFileUrl(`/api/files/${id}`, 'https://app.example.com/', 3600);
+  assert.ok(withBase.startsWith(`https://app.example.com/api/files/${id}?exp=`));
+  const absolute = signFileUrl(`https://app.example.com/api/files/${id}`, undefined, 3600);
+  const absoluteUrl = new URL(absolute);
+  assert.equal(verifyFilePath(id, absoluteUrl.searchParams.get('exp'), absoluteUrl.searchParams.get('sig')), true);
+  // External links and non-file paths are left untouched.
+  assert.equal(signFileUrl('https://other.example.com/doc.pdf'), 'https://other.example.com/doc.pdf');
+  assert.equal(signFilePath('/something/else'), '/something/else');
+  assert.equal(signFilePath(null), '');
+});
+
+test('request validation returns readable errors and blocks unsafe URLs', () => {
+  const schema = z.object({ email: z.string().email('must be a valid email') });
+  const ok = parseBody(schema, { email: 'jane@example.com' });
+  assert.equal(ok.ok, true);
+  const bad = parseBody(schema, { email: 'not-an-email' });
+  assert.equal(bad.ok, false);
+  if (!bad.ok) assert.match(bad.error, /email/);
+
+  assert.equal(httpUrlSchema.safeParse('https://example.com/file.pdf').success, true);
+  assert.equal(httpUrlSchema.safeParse('http://example.com').success, true);
+  assert.equal(httpUrlSchema.safeParse('javascript:alert(1)').success, false);
+  assert.equal(httpUrlSchema.safeParse('data:text/html,<script>').success, false);
+  assert.equal(httpUrlSchema.safeParse('').success, true);
+
+  assert.equal(isUuid('123e4567-e89b-12d3-a456-426614174000'), true);
+  assert.equal(isUuid('not-a-uuid'), false);
+  assert.equal(isUuid(undefined), false);
+});
+
+test('uploads allow safe document types and block active content', () => {
+  assert.equal(uploadError(undefined), 'No file uploaded');
+  assert.equal(uploadError({ originalname: 'report.pdf', mimetype: 'application/pdf' }), null);
+  assert.equal(uploadError({ originalname: 'photo.JPG', mimetype: 'image/jpeg' }), null);
+  assert.equal(uploadError({ originalname: 'sheet.xlsx', mimetype: 'application/octet-stream' }), null);
+  assert.equal(uploadError({ originalname: 'no-extension', mimetype: 'application/pdf' }), null);
+  assert.ok(uploadError({ originalname: 'page.html', mimetype: 'text/html' }));
+  assert.ok(uploadError({ originalname: 'vector.svg', mimetype: 'image/svg+xml' }));
+  assert.ok(uploadError({ originalname: 'script.js', mimetype: 'application/javascript' }));
+  assert.ok(uploadError({ originalname: 'no-extension', mimetype: 'text/html' }));
+  assert.ok(uploadError({ originalname: 'no-extension', mimetype: 'application/octet-stream' }));
+});
+
+test('CSV cells are quoted and formula-safe', () => {
+  assert.equal(escapeCsvCell('=SUM(A1)'), '"\'=SUM(A1)"');
+  assert.equal(escapeCsvCell('+cmd'), '"\'+cmd"');
+  assert.equal(escapeCsvCell('-2+3'), '"\'-2+3"');
+  assert.equal(escapeCsvCell('@SUM'), '"\'@SUM"');
+  assert.equal(escapeCsvCell('  =1'), '"\'  =1"');
+  assert.equal(escapeCsvCell('He said "hi"'), '"He said ""hi"""');
+  assert.equal(escapeCsvCell(null), '""');
+  assert.equal(escapeCsvCell(undefined), '""');
+  assert.equal(escapeCsvCell('Acme Ltd'), '"Acme Ltd"');
+  assert.equal(escapeCsvCell(42), '"42"');
+});
+
+test('webhook HMAC signatures are checked against the raw body', () => {
+  const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
+  const secret = 'app-secret-value';
+  const expected = crypto.createHmac('sha256', secret).update(body).digest('hex');
+  assert.equal(hmacHex(body, secret), expected);
+  assert.equal(validHmac(body, `sha256=${expected}`, secret), true);
+  assert.equal(validHmac(body, `SHA256=${expected.toUpperCase()}`, secret), true);
+  assert.equal(validHmac(body, expected, secret), true);
+  assert.equal(validHmac(body, '', secret), false);
+  assert.equal(validHmac(body, 'sha256=deadbeef', secret), false);
+  assert.equal(validHmac(body + ' ', `sha256=${expected}`, secret), false);
+  assert.equal(validHmac(body, `sha256=${expected}`, 'other-secret'), false);
+});
+
+test('Evolution QR, owner and message responses are normalized', () => {
+  assert.deepEqual(normalizeQrResponse({ qrcode: { base64: ' iVBOR ', code: '2@abc' } }), {
+    base64: 'iVBOR',
+    code: '2@abc',
+    pairingCode: null,
+  });
+  assert.deepEqual(normalizeQrResponse({ base64: 'abc', pairing_code: '12345' }), {
+    base64: 'abc',
+    code: null,
+    pairingCode: '12345',
+  });
+  assert.deepEqual(normalizeQrResponse({ pairingCode: ' 999 ' }), {
+    base64: null,
+    code: null,
+    pairingCode: '999',
+  });
+  assert.deepEqual(normalizeQrResponse(null), { base64: null, code: null, pairingCode: null });
+
+  assert.equal(ownerPhoneNumber('2348012345678:12@s.whatsapp.net'), '2348012345678');
+  assert.equal(ownerPhoneNumber('+256 700-000-000@s.whatsapp.net'), '256700000000');
+  assert.equal(ownerPhoneNumber(null), '');
+
+  assert.equal(toMetaNumber('+234 801-234-5678'), '2348012345678');
+  assert.equal(extractMessageId({ messages: [{ id: 'wamid.1' }] }), 'wamid.1');
+  assert.equal(extractMessageId({ key: { id: 'evo.1' } }), 'evo.1');
+  assert.equal(extractMessageId({}), null);
+});
+
+test('email OAuth URLs and ID token email lookup are built safely', () => {
+  const google = getEmailOAuthConfig('google');
+  const microsoft = getEmailOAuthConfig('microsoft');
+  assert.equal(google?.smtpHost, 'smtp.gmail.com');
+  assert.equal(google?.smtpSecure, true);
+  assert.equal(microsoft?.smtpHost, 'smtp.office365.com');
+  assert.equal(getEmailOAuthConfig('unknown'), null);
+
+  assert.equal(
+    oauthRedirectUri('https://app.example.com/', 'google'),
+    'https://app.example.com/api/integrations/email/oauth/google/callback'
+  );
+
+  if (!google) throw new Error('Google OAuth config missing');
+  const cfg = { ...google, clientId: 'client-123' };
+  const url = new URL(buildOAuthUrl(cfg, 'https://app.example.com/callback', 'state-xyz'));
+  assert.equal(url.searchParams.get('client_id'), 'client-123');
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://app.example.com/callback');
+  assert.equal(url.searchParams.get('response_type'), 'code');
+  assert.equal(url.searchParams.get('state'), 'state-xyz');
+  assert.equal(url.searchParams.get('access_type'), 'offline');
+  assert.equal(url.searchParams.get('prompt'), 'consent');
+  assert.ok(url.searchParams.get('scope')?.includes('mail.google.com'));
+
+  const payload = Buffer.from(JSON.stringify({ email: 'owner@example.com' })).toString('base64url');
+  assert.equal(decodeJwtEmail(`header.${payload}.sig`), 'owner@example.com');
+  const usernameOnly = Buffer.from(JSON.stringify({ preferred_username: 'upn@example.com' })).toString('base64url');
+  assert.equal(decodeJwtEmail(`header.${usernameOnly}.sig`), 'upn@example.com');
+  assert.equal(decodeJwtEmail('not-a-token'), '');
+  assert.equal(decodeJwtEmail('header.!!!.sig'), '');
+  assert.equal(decodeJwtEmail(undefined), '');
+});

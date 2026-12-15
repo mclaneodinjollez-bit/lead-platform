@@ -1,8 +1,11 @@
 import { Router } from 'express';
-import { AuthRequest, authenticate, tenantScope, requireTenant } from '../middleware/auth';
+import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole } from '../middleware/auth';
 import pool from '../db/connection';
 import multer from 'multer';
 import config from '../config';
+import { uploadError } from '../utils/files';
+import { signFilePath } from '../utils/file-links';
+import auditLog from '../utils/audit';
 
 const router = Router();
 router.use(authenticate);
@@ -16,16 +19,24 @@ router.get('/', async (req: AuthRequest, res) => {
   try {
     const tenantId = (req as any).tenantId;
     const result = await pool.query('SELECT * FROM documents WHERE tenant_id = $1 ORDER BY created_at DESC', [tenantId]);
-    res.json(result.rows);
+    res.json(
+      result.rows.map((row) => ({
+        ...row,
+        download_url: row.file_url ? signFilePath(row.file_url, 7 * 24 * 3600) : null,
+      }))
+    );
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.post('/upload', upload.single('file'), async (req: AuthRequest, res) => {
+router.post('/upload', requireRole('admin', 'sales_manager'), upload.single('file'), async (req: AuthRequest, res) => {
   try {
     const tenantId = (req as any).tenantId;
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+    const invalid = uploadError(req.file);
+    if (invalid) return res.status(400).json({ error: invalid });
 
     const blob = await pool.query(
       `INSERT INTO file_blobs (tenant_id, name, mime_type, file_size, data)
@@ -33,18 +44,26 @@ router.post('/upload', upload.single('file'), async (req: AuthRequest, res) => {
       [tenantId, req.file.originalname, req.file.mimetype, req.file.size, req.file.buffer]
     );
 
+    const fileUrl = `/api/files/${blob.rows[0].id}`;
     const result = await pool.query(
       `INSERT INTO documents (tenant_id, name, file_path, file_url, file_size, mime_type, uploaded_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [tenantId, req.file.originalname, null, `/api/files/${blob.rows[0].id}`, req.file.size, req.file.mimetype, req.user!.id]
+      [tenantId, req.file.originalname, `db:${blob.rows[0].id}`, fileUrl, req.file.size, req.file.mimetype, req.user!.id]
     );
-    res.status(201).json(result.rows[0]);
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'document.uploaded',
+      entityType: 'document',
+      entityId: result.rows[0].id,
+    });
+    res.status(201).json({ ...result.rows[0], download_url: signFilePath(fileUrl, 7 * 24 * 3600) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.delete('/:id', async (req: AuthRequest, res) => {
+router.delete('/:id', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
   try {
     const tenantId = (req as any).tenantId;
     const id = req.params.id as string;

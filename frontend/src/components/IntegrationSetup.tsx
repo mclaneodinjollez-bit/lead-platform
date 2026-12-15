@@ -1,6 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import api from '../api/client';
-import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Loader2,
+  Mail,
+  MessageCircle,
+  QrCode,
+  Send,
+  ShieldCheck,
+  Smartphone,
+  Unplug,
+  X,
+  XCircle,
+} from 'lucide-react';
 
 // One field of a provider form, as described by the backend catalog.
 interface Field {
@@ -33,129 +49,689 @@ interface Channel {
   providers: Provider[];
 }
 
+interface Platform {
+  evolution: boolean;
+  googleOAuth: boolean;
+  microsoftOAuth: boolean;
+}
+
+interface Notice {
+  ok: boolean;
+  text: string;
+}
+
+interface QrData {
+  base64: string | null;
+  code: string | null;
+  pairingCode: string | null;
+}
+
+interface QrState {
+  open: boolean;
+  status: 'waiting' | 'connected' | 'error';
+  qr: QrData | null;
+  error: string;
+  account: string;
+  warning: string;
+}
+
+interface MetaInfo {
+  webhook_url: string;
+  verify_token: string;
+}
+
+type ChannelId = 'whatsapp' | 'email' | 'sms';
+type WaMethod = 'evolution' | 'meta_cloud';
+
 interface Props {
   settings: any;
+  canEdit: boolean;
   onSaved: (next: any) => void;
 }
 
 const MASK = '***encrypted***';
-const fieldClass = 'h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20';
-const textareaClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20';
+const fieldClass = 'h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500';
+const textareaClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
+const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50';
+const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-green-600 bg-white px-4 text-sm font-medium text-green-700 transition-colors hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50';
+const neutralButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
+const dangerButton = 'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-red-200 bg-white px-3 text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50';
+const copyButton = 'inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50';
+const cardClass = 'min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
+const badgeBase = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium';
+const emptyQr: QrState = { open: false, status: 'waiting', qr: null, error: '', account: '', warning: '' };
 
-export default function IntegrationSetup({ settings, onSaved }: Props) {
+function apiError(err: any, fallback: string): string {
+  const data = err?.response?.data;
+  return (
+    (typeof data?.error === 'string' && data.error) ||
+    (typeof data?.message === 'string' && data.message) ||
+    (typeof err?.message === 'string' && err.message) ||
+    fallback
+  );
+}
+
+function presetField(provider: Provider | undefined, key: string): any {
+  return provider?.fields.find((f) => f.key === key)?.value;
+}
+
+function qrImageSrc(raw: string): string {
+  const value = raw.trim();
+  if (/^data:image\//i.test(value)) return value;
+  return `data:image/png;base64,${value.replace(/\s+/g, '')}`;
+}
+
+function connectedBadge(connected: boolean, connectedLabel = 'Connected') {
+  return (
+    <span className={`${badgeBase} ${connected ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+      {connected && <CheckCircle2 size={14} className="shrink-0" />}
+      {connected ? connectedLabel : 'Not connected'}
+    </span>
+  );
+}
+
+export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [webhooks, setWebhooks] = useState<Record<string, string>>({});
-  const [copied, setCopied] = useState(false);
-  const [draft, setDraft] = useState<any>({});
+  const [platform, setPlatform] = useState<Platform>({ evolution: false, googleOAuth: false, microsoftOAuth: false });
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+  const [refreshError, setRefreshError] = useState('');
+
+  const [draft, setDraft] = useState<any>(settings || {});
   const [busy, setBusy] = useState<string | null>(null);
+  const [testBusy, setTestBusy] = useState<string | null>(null);
+  const [result, setResult] = useState<Record<string, Notice>>({});
   const [testTo, setTestTo] = useState<Record<string, string>>({});
-  const [result, setResult] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [advancedOpen, setAdvancedOpen] = useState<Record<string, boolean>>({});
+  const [copiedKey, setCopiedKey] = useState('');
+
+  // WhatsApp QR / Evolution state
+  const [waMethodOverride, setWaMethodOverride] = useState<WaMethod | null>(null);
+  const [evoForm, setEvoForm] = useState({ api_url: '', api_key: '' });
+  const [qr, setQr] = useState<QrState>(emptyQr);
+
+  // WhatsApp Meta state
+  const [metaForm, setMetaForm] = useState({ phone_number_id: '', access_token: '', app_secret: '' });
+  const [metaInfo, setMetaInfo] = useState<MetaInfo | null>(null);
+
+  // Email app-password form state
+  const [emailForm, setEmailForm] = useState({
+    provider: 'gmail',
+    email: '',
+    password: '',
+    sender_name: '',
+    host: '',
+    port: '',
+    secure: false,
+    test_to: '',
+  });
+
+  const onSavedRef = useRef(onSaved);
+  useEffect(() => {
+    onSavedRef.current = onSaved;
+  }, [onSaved]);
 
   useEffect(() => {
-    api.get('/settings/integrations').then((res) => {
-      setChannels(res.data.channels);
-      setWebhooks(res.data.webhooks || {});
-    }).catch(() => {});
+    setDraft(settings || {});
+  }, [settings]);
+
+  useEffect(() => {
+    setEvoForm((form) => ({ ...form, api_url: String(settings?.whatsapp_api_url || '') }));
+  }, [settings?.whatsapp_api_url]);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .get('/settings/integrations')
+      .then((res) => {
+        if (!alive) return;
+        setChannels(Array.isArray(res.data?.channels) ? res.data.channels : []);
+        setWebhooks(res.data?.webhooks || {});
+        const p = res.data?.platform || {};
+        setPlatform({
+          evolution: Boolean(p.evolution),
+          googleOAuth: Boolean(p.googleOAuth),
+          microsoftOAuth: Boolean(p.microsoftOAuth),
+        });
+      })
+      .catch((err: any) => {
+        if (alive) setCatalogError(apiError(err, 'Could not load the integration options. Refresh the page and try again.'));
+      })
+      .finally(() => {
+        if (alive) setCatalogLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  useEffect(() => { setDraft(settings || {}); }, [settings]);
+  const refresh = useCallback(async () => {
+    try {
+      const res = await api.get('/settings');
+      setRefreshError('');
+      onSavedRef.current(res.data?.settings || {});
+    } catch (err: any) {
+      setRefreshError(apiError(err, 'The change was saved, but the page could not reload the settings. Refresh the page.'));
+    }
+  }, []);
+
+  // The OAuth popup posts its result here and then closes itself.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || typeof data !== 'object' || data.type !== 'integration-oauth') return;
+      if (data.channel && data.channel !== 'email') return;
+      setBusy((current) => (current && String(current).startsWith('oauth-') ? null : current));
+      if (data.ok) {
+        setResult((prev) => ({
+          ...prev,
+          email: { ok: true, text: 'Email connected. You can now send requirements and follow-ups from this mailbox.' },
+        }));
+        refresh();
+      } else {
+        setResult((prev) => ({
+          ...prev,
+          email: { ok: false, text: String(data.error || 'Sign-in did not finish. Close the window and try again.') },
+        }));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [refresh]);
+
+  // Poll Evolution while the QR modal is waiting for the scan.
+  useEffect(() => {
+    if (!qr.open || qr.status !== 'waiting') return;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const res = await api.get('/integrations/whatsapp/evolution/status');
+        if (cancelled) return;
+        if (res.data?.connected) {
+          setQr((prev) => ({
+            ...prev,
+            status: 'connected',
+            account: String(res.data.account || ''),
+            error: '',
+          }));
+          setResult((prev) => ({
+            ...prev,
+            whatsapp: {
+              ok: true,
+              text: res.data.account ? `WhatsApp connected as ${res.data.account}.` : 'WhatsApp connected.',
+            },
+          }));
+          refresh();
+        }
+      } catch {
+        // Temporary network hiccup; keep polling until the modal is closed.
+      }
+    };
+    const timer = window.setInterval(tick, 3000);
+    tick();
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [qr.open, qr.status, refresh]);
+
+  // When the catalog arrives, fill the app-password preset for the default email provider.
+  useEffect(() => {
+    if (channels.length === 0) return;
+    const emailChannel = channels.find((c) => c.id === 'email');
+    if (!emailChannel) return;
+    setEmailForm((form) => {
+      const provider = emailChannel.providers.find((p) => p.id === form.provider) || emailChannel.providers[0];
+      if (!provider) return form;
+      return {
+        ...form,
+        provider: provider.id,
+        host: String(presetField(provider, 'smtp_host') ?? ''),
+        port: String(presetField(provider, 'smtp_port') ?? ''),
+        secure: Boolean(presetField(provider, 'smtp_secure')),
+      };
+    });
+  }, [channels]);
+
+  const whatsappChannel = channels.find((c) => c.id === 'whatsapp');
+  const emailChannel = channels.find((c) => c.id === 'email');
+  const smsChannel = channels.find((c) => c.id === 'sms');
 
   const providerOf = (channel: Channel): Provider =>
-    channel.providers.find((p) => p.id === (draft[channel.provider_key] || channel.providers[0].id)) || channel.providers[0];
+    channel.providers.find((p) => p.id === draft[channel.provider_key]) || channel.providers[0];
 
-  const selectProvider = (channel: Channel, provider: Provider) => {
-    const next: any = { ...draft, [channel.provider_key]: provider.id };
-    // Fill the preset values (mail host, port, TLS, and so on).
+  const actualWaProvider: WaMethod = settings?.whatsapp_provider === 'meta_cloud' ? 'meta_cloud' : 'evolution';
+  const waMethod: WaMethod = waMethodOverride ?? actualWaProvider;
+  const whatsappConnected = Boolean(settings?.whatsapp_connected_at);
+  const emailAuthType = String(settings?.email_auth_type || 'smtp');
+  const emailConnected =
+    Boolean(settings?.email_connected_at) ||
+    Boolean(settings?.smtp_host && settings?.smtp_user && settings?.smtp_password === MASK) ||
+    Boolean((emailAuthType === 'google' || emailAuthType === 'microsoft') && settings?.email_oauth_refresh_token === MASK);
+  const emailAccount = String(settings?.email_connected_email || settings?.smtp_from_email || settings?.smtp_user || '');
+  const emailMethodLabel =
+    emailAuthType === 'google'
+      ? 'Google sign-in'
+      : emailAuthType === 'microsoft'
+        ? 'Microsoft sign-in'
+        : 'App password / SMTP';
+  const metaWebhookUrl = metaInfo?.webhook_url || webhooks.whatsapp || '';
+  const metaVerifyToken = metaInfo?.verify_token || String(settings?.whatsapp_verify_token || '');
+  const showMetaDetails = Boolean(metaInfo) || (actualWaProvider === 'meta_cloud' && whatsappConnected);
+  const appSecretSaved = settings?.whatsapp_webhook_secret === MASK;
+  const evolutionKeySaved = settings?.whatsapp_api_key === MASK;
+
+  const clearResult = (channelId: ChannelId) => {
+    setResult((prev) => {
+      const next = { ...prev };
+      delete next[channelId];
+      return next;
+    });
+  };
+
+  const copyText = async (key: string, text: string) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((current) => (current === key ? '' : current));
+      }, 1500);
+    } catch {
+      setResult((prev) => ({ ...prev, whatsapp: { ok: false, text: 'Could not copy automatically. Select the text and copy it.' } }));
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // WhatsApp: Evolution API QR connect
+  // -------------------------------------------------------------------------
+  const connectEvolution = async () => {
+    if (!canEdit || busy) return;
+    setBusy('whatsapp-evolution');
+    clearResult('whatsapp');
+    try {
+      const body: Record<string, string> = {};
+      const url = evoForm.api_url.trim();
+      const key = evoForm.api_key.trim();
+      if (url) body.api_url = url;
+      if (key) body.api_key = key;
+      const res = await api.post('/integrations/whatsapp/evolution/connect', body);
+      const data = res.data || {};
+      setWaMethodOverride('evolution');
+      setMetaInfo(null);
+      if (data.connected) {
+        setResult((prev) => ({
+          ...prev,
+          whatsapp: {
+            ok: true,
+            text:
+              `${data.account ? `WhatsApp connected as ${data.account}.` : 'WhatsApp is connected.'}` +
+              (data.warning ? ` ${data.warning}` : ''),
+          },
+        }));
+        await refresh();
+      } else {
+        setEvoForm((form) => ({ ...form, api_key: '' }));
+        setQr({
+          open: true,
+          status: data.qr ? 'waiting' : 'error',
+          qr: data.qr || null,
+          error: data.qr ? '' : 'The server did not return a QR code. Close this window and try again.',
+          account: '',
+          warning: String(data.warning || ''),
+        });
+        if (data.warning) {
+          setResult((prev) => ({ ...prev, whatsapp: { ok: true, text: String(data.warning) } }));
+        }
+        await refresh();
+      }
+    } catch (err: any) {
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: { ok: false, text: apiError(err, 'Could not start the WhatsApp QR connection.') },
+      }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const retryQr = async () => {
+    if (!canEdit || busy) return;
+    setBusy('whatsapp-qr');
+    try {
+      const res = await api.post('/integrations/whatsapp/evolution/qr');
+      const nextQr = res.data?.qr;
+      if (!nextQr) throw new Error('The server did not return a new QR code.');
+      setQr((prev) => ({ ...prev, status: 'waiting', qr: nextQr, error: '' }));
+    } catch (err: any) {
+      setQr((prev) => ({ ...prev, status: 'error', error: apiError(err, 'Could not get a new QR code.') }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const closeQr = () => setQr(emptyQr);
+
+  // -------------------------------------------------------------------------
+  // WhatsApp: Meta Cloud API guided connect
+  // -------------------------------------------------------------------------
+  const connectMeta = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!canEdit || busy) return;
+    clearResult('whatsapp');
+    const phoneNumberId = metaForm.phone_number_id.trim();
+    const accessToken = metaForm.access_token.trim();
+    const appSecret = metaForm.app_secret.trim();
+    if (!phoneNumberId || !accessToken) {
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: { ok: false, text: 'Enter the Phone Number ID and Access Token from Meta.' },
+      }));
+      return;
+    }
+    setBusy('whatsapp-meta');
+    try {
+      const body: Record<string, string> = {
+        phone_number_id: phoneNumberId,
+        access_token: accessToken,
+      };
+      if (appSecret) body.app_secret = appSecret;
+      const res = await api.post('/integrations/whatsapp/meta/connect', body);
+      const data = res.data || {};
+      setWaMethodOverride('meta_cloud');
+      setMetaInfo({
+        webhook_url: String(data.webhook_url || ''),
+        verify_token: String(data.verify_token || ''),
+      });
+      setMetaForm({ phone_number_id: '', access_token: '', app_secret: '' });
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: {
+          ok: true,
+          text:
+            `${data.message || 'Meta WhatsApp connected.'} ` +
+            'Copy the webhook URL and verify token below into your Meta app so incoming messages reach the bot.',
+        },
+      }));
+      await refresh();
+    } catch (err: any) {
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: { ok: false, text: apiError(err, 'Could not connect Meta WhatsApp.') },
+      }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const disconnectWhatsApp = async () => {
+    if (!canEdit || busy) return;
+    const provider = actualWaProvider;
+    setBusy('whatsapp-disconnect');
+    try {
+      const res = await api.post(`/integrations/whatsapp/${provider === 'meta_cloud' ? 'meta' : 'evolution'}/disconnect`);
+      setMetaInfo(null);
+      setWaMethodOverride(provider);
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: {
+          ok: true,
+          text: String(res.data?.warning || (provider === 'meta_cloud' ? 'Meta WhatsApp disconnected.' : 'WhatsApp disconnected.')),
+        },
+      }));
+      await refresh();
+    } catch (err: any) {
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: { ok: false, text: apiError(err, 'Could not disconnect WhatsApp.') },
+      }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // Email: OAuth sign-in, app password connect, disconnect
+  // -------------------------------------------------------------------------
+  const startOAuth = async (provider: 'google' | 'microsoft') => {
+    if (!canEdit || busy) return;
+    clearResult('email');
+    // Open the popup synchronously so the browser does not block it.
+    const popup = window.open('about:blank', 'integration-oauth', 'width=520,height=700');
+    if (!popup) {
+      setResult((prev) => ({
+        ...prev,
+        email: { ok: false, text: 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.' },
+      }));
+      return;
+    }
+    const busyKey = `oauth-${provider}`;
+    setBusy(busyKey);
+    try {
+      popup.document.write('<p style="font-family: system-ui, sans-serif; padding: 24px; color: #475569;">Opening sign-in...</p>');
+      const res = await api.post(`/integrations/email/oauth/${provider}/start`);
+      const url = typeof res.data?.url === 'string' ? res.data.url : '';
+      if (!url) throw new Error('The server did not return a sign-in link.');
+      popup.location.href = url;
+      const timer = window.setInterval(() => {
+        if (popup.closed) {
+          window.clearInterval(timer);
+          setBusy((current) => (current === busyKey ? null : current));
+        }
+      }, 800);
+    } catch (err: any) {
+      try {
+        popup.close();
+      } catch {
+        // Ignore a popup that is already closed.
+      }
+      setBusy(null);
+      setResult((prev) => ({
+        ...prev,
+        email: { ok: false, text: apiError(err, 'Could not start sign-in.') },
+      }));
+    }
+  };
+
+  const changeEmailProvider = (providerId: string) => {
+    const provider = emailChannel?.providers.find((p) => p.id === providerId);
+    setEmailForm((form) => ({
+      ...form,
+      provider: providerId,
+      host: String(presetField(provider, 'smtp_host') ?? ''),
+      port: String(presetField(provider, 'smtp_port') ?? ''),
+      secure: Boolean(presetField(provider, 'smtp_secure')),
+    }));
+  };
+
+  const connectEmail = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!canEdit || busy) return;
+    clearResult('email');
+    const email = emailForm.email.trim();
+    const password = emailForm.password;
+    if (!email || !password) {
+      setResult((prev) => ({
+        ...prev,
+        email: { ok: false, text: 'Enter your email address and app password or API key.' },
+      }));
+      return;
+    }
+    if (emailForm.provider === 'smtp' && !emailForm.host.trim()) {
+      setResult((prev) => ({
+        ...prev,
+        email: { ok: false, text: 'Enter your mail server host, for example smtp.example.com.' },
+      }));
+      return;
+    }
+    const payload: Record<string, any> = {
+      provider: emailForm.provider,
+      email,
+      password,
+    };
+    const senderName = emailForm.sender_name.trim();
+    const testToValue = emailForm.test_to.trim();
+    if (senderName) payload.sender_name = senderName;
+    if (testToValue) payload.test_to = testToValue;
+    if (emailForm.provider === 'smtp') {
+      payload.host = emailForm.host.trim();
+      if (emailForm.port.trim() !== '') {
+        const port = Number(emailForm.port);
+        if (!Number.isInteger(port) || port < 1 || port > 65535) {
+          setResult((prev) => ({
+            ...prev,
+            email: { ok: false, text: 'Enter a port between 1 and 65535, for example 587 or 465.' },
+          }));
+          return;
+        }
+        payload.port = port;
+      }
+      payload.secure = emailForm.secure;
+    }
+    setBusy('email-connect');
+    try {
+      const res = await api.post('/integrations/email/connect', payload);
+      setEmailForm((form) => ({ ...form, password: '', test_to: '' }));
+      setResult((prev) => ({
+        ...prev,
+        email: { ok: true, text: String(res.data?.message || `Connected ${email}.`) },
+      }));
+      await refresh();
+    } catch (err: any) {
+      setResult((prev) => ({
+        ...prev,
+        email: { ok: false, text: apiError(err, 'Could not connect this mailbox.') },
+      }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const disconnectEmail = async () => {
+    if (!canEdit || busy) return;
+    setBusy('email-disconnect');
+    try {
+      await api.post('/integrations/email/disconnect');
+      setResult((prev) => ({ ...prev, email: { ok: true, text: 'Email disconnected.' } }));
+      await refresh();
+    } catch (err: any) {
+      setResult((prev) => ({
+        ...prev,
+        email: { ok: false, text: apiError(err, 'Could not disconnect email.') },
+      }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // Raw provider fields (Advanced setup + SMS)
+  // -------------------------------------------------------------------------
+  const selectRawProvider = (channel: Channel, providerId: string) => {
+    const provider = channel.providers.find((p) => p.id === providerId) || channel.providers[0];
+    const next: Record<string, any> = { ...draft, [channel.provider_key]: provider.id };
     for (const f of provider.fields) {
       if (f.value !== undefined) next[f.key] = f.value;
     }
     setDraft(next);
-    setResult({ ...result, [channel.id]: undefined as any });
+    clearResult(channel.id);
   };
 
-  const setValue = (key: string, value: any) => setDraft({ ...draft, [key]: value });
+  const setDraftValue = (key: string, value: any) => {
+    setDraft((prev: any) => ({ ...prev, [key]: value }));
+  };
 
-  const save = async (channel: Channel) => {
+  const saveRawConfig = async (channel: Channel) => {
+    if (!canEdit || busy) return;
     const provider = providerOf(channel);
-    setBusy(channel.id);
-    try {
-      const fields: any = { [channel.provider_key]: provider.id };
-      for (const f of provider.fields) {
-        const v = draft[f.key];
-        if (v === undefined || v === MASK) continue; // keep the saved value
-        fields[f.key] = v;
+    const fields: Record<string, any> = { [channel.provider_key]: provider.id };
+    for (const f of provider.fields) {
+      const value = draft[f.key];
+      if (f.secret) {
+        // Empty or masked secrets keep the saved value.
+        if (value === undefined || value === '' || value === MASK) continue;
+        fields[f.key] = value;
+      } else if (f.type === 'number') {
+        if (value === '' || value === null || value === undefined) continue;
+        fields[f.key] = value;
+      } else if (value !== undefined) {
+        fields[f.key] = value;
       }
-      const res = await api.put('/settings/config', fields);
-      onSaved({ ...draft, ...res.data });
-      setResult({ ...result, [channel.id]: { ok: true, text: 'Saved.' } });
-    } catch (err: any) {
-      setResult({ ...result, [channel.id]: { ok: false, text: err.response?.data?.error || 'Could not save.' } });
-    } finally {
-      setBusy(null);
     }
-  };
-
-  const test = async (channel: Channel) => {
-    const to = (testTo[channel.id] || '').trim();
-    if (!to) {
-      setResult({
-        ...result,
-        [channel.id]: { ok: false, text: 'Enter a test phone number first. No message was sent.' },
-      });
-      return;
-    }
-    setBusy(channel.id);
+    setBusy(`save-${channel.id}`);
+    clearResult(channel.id);
     try {
-      const res = await api.post(`/settings/test/${channel.id}`, { to });
-      setResult({ ...result, [channel.id]: { ok: true, text: res.data.message || 'It works.' } });
+      await api.put('/settings/config', fields);
+      setResult((prev) => ({ ...prev, [channel.id]: { ok: true, text: 'Manual settings saved.' } }));
+      await refresh();
     } catch (err: any) {
-      setResult({ ...result, [channel.id]: { ok: false, text: err.response?.data?.error || 'The test failed.' } });
+      setResult((prev) => ({
+        ...prev,
+        [channel.id]: { ok: false, text: apiError(err, 'Could not save these settings.') },
+      }));
     } finally {
       setBusy(null);
     }
   };
 
-  const renderField = (field: Field) => {
+  const renderField = (channelId: ChannelId, field: Field) => {
     const value = draft[field.key] ?? (field.secret ? '' : field.value ?? '');
-    const masked = field.secret && draft[field.key] === MASK;
+    const masked = Boolean(field.secret && draft[field.key] === MASK);
+    const id = `raw-${channelId}-${field.key}`;
 
     return (
       <div key={field.key} className={`min-w-0 ${field.type === 'textarea' ? 'sm:col-span-2' : ''}`}>
-        <label className={labelClass}>{field.label}</label>
+        <label htmlFor={id} className={labelClass}>{field.label}</label>
         {field.type === 'bool' ? (
           <label className="flex min-h-10 items-center gap-2 py-2 text-sm text-gray-700">
             <input
+              id={id}
               type="checkbox"
               className="h-4 w-4 shrink-0 rounded border-gray-300 accent-green-600"
-              checked={!!draft[field.key]}
-              onChange={(e) => setValue(field.key, e.target.checked)}
+              checked={Boolean(draft[field.key] ?? field.value)}
+              disabled={!canEdit}
+              onChange={(e) => setDraftValue(field.key, e.target.checked)}
             />
             {field.help || 'On'}
           </label>
         ) : field.type === 'textarea' ? (
           <textarea
+            id={id}
             rows={3}
             className={`${textareaClass} resize-y`}
             placeholder={field.placeholder}
             value={value}
-            onChange={(e) => setValue(field.key, e.target.value)}
+            disabled={!canEdit}
+            onChange={(e) => setDraftValue(field.key, e.target.value)}
           />
         ) : field.type === 'select' ? (
           <select
+            id={id}
             className={fieldClass}
-            value={value}
-            onChange={(e) => setValue(field.key, e.target.value)}
+            value={String(value ?? '')}
+            disabled={!canEdit}
+            onChange={(e) => setDraftValue(field.key, e.target.value)}
           >
-            {(field.options || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {(field.options || []).map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
           </select>
         ) : (
           <input
+            id={id}
             type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}
             className={fieldClass}
             placeholder={masked ? 'Saved. Leave blank to keep it.' : field.placeholder}
             value={masked ? '' : value}
-            onChange={(e) => setValue(field.key, field.type === 'number' ? parseInt(e.target.value) : e.target.value)}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setDraftValue(
+                field.key,
+                field.type === 'number' ? (e.target.value === '' ? '' : parseInt(e.target.value, 10)) : e.target.value
+              )
+            }
           />
         )}
         {field.help && field.type !== 'bool' && <p className="mt-1 text-xs text-gray-500">{field.help}</p>}
@@ -163,128 +739,832 @@ export default function IntegrationSetup({ settings, onSaved }: Props) {
     );
   };
 
-  if (channels.length === 0) {
+  const renderRawForm = (channel: Channel) => {
+    const provider = providerOf(channel);
+    const saveKey = `save-${channel.id}`;
+    return (
+      <div className="min-w-0">
+        <div className="mb-3">
+          <label htmlFor={`raw-provider-${channel.id}`} className={labelClass}>Provider</label>
+          <select
+            id={`raw-provider-${channel.id}`}
+            className={`${fieldClass} mb-2`}
+            value={provider.id}
+            disabled={!canEdit}
+            onChange={(e) => selectRawProvider(channel, e.target.value)}
+          >
+            {channel.providers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}{p.badge ? ` - ${p.badge}` : ''}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 break-words text-xs text-gray-500">{provider.help}</p>
+          <a
+            href={provider.docs_url}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"
+          >
+            <ExternalLink size={12} className="shrink-0" /> {provider.docs_label}
+          </a>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {provider.fields.map((f) => renderField(channel.id, f))}
+        </div>
+        <div className="mt-4 flex">
+          <button
+            type="button"
+            onClick={() => saveRawConfig(channel)}
+            disabled={!canEdit || busy === saveKey}
+            className={neutralButton}
+          >
+            {busy === saveKey ? <Loader2 size={14} className="shrink-0 animate-spin" /> : null}
+            {busy === saveKey ? 'Saving...' : 'Save manual settings'}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderAdvanced = (channel: Channel) => {
+    const open = Boolean(advancedOpen[channel.id]);
+    return (
+      <div className="mt-4 rounded-lg border border-gray-200">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setAdvancedOpen((prev) => ({ ...prev, [channel.id]: !open }))}
+          className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          <span>Advanced setup (manual fields)</span>
+          {open ? <ChevronUp size={16} className="shrink-0" /> : <ChevronDown size={16} className="shrink-0" />}
+        </button>
+        {open && <div className="border-t border-gray-100 p-3">{renderRawForm(channel)}</div>}
+      </div>
+    );
+  };
+
+  const sendTest = async (channelId: ChannelId) => {
+    if (!canEdit || testBusy) return;
+    const to = (testTo[channelId] || '').trim();
+    if (!to) {
+      setResult((prev) => ({
+        ...prev,
+        [channelId]: { ok: false, text: 'Enter a test destination first. No message was sent.' },
+      }));
+      return;
+    }
+    setTestBusy(channelId);
+    clearResult(channelId);
+    try {
+      const res = await api.post(`/settings/test/${channelId}`, { to });
+      setResult((prev) => ({
+        ...prev,
+        [channelId]: { ok: true, text: String(res.data?.message || 'It works.') },
+      }));
+    } catch (err: any) {
+      setResult((prev) => ({
+        ...prev,
+        [channelId]: { ok: false, text: apiError(err, 'The test failed.') },
+      }));
+    } finally {
+      setTestBusy(null);
+    }
+  };
+
+  const renderTest = (channelId: ChannelId, placeholder: string, label: string) => {
+    const sending = testBusy === channelId;
+    return (
+      <div className="mt-4">
+        <label htmlFor={`test-to-${channelId}`} className={labelClass}>{label}</label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            id={`test-to-${channelId}`}
+            type="text"
+            className={`${fieldClass} min-w-0 flex-1`}
+            placeholder={placeholder}
+            value={testTo[channelId] || ''}
+            disabled={!canEdit}
+            onChange={(e) => setTestTo((prev) => ({ ...prev, [channelId]: e.target.value }))}
+          />
+          <button
+            type="button"
+            onClick={() => sendTest(channelId)}
+            disabled={!canEdit || sending}
+            className={secondaryButton}
+          >
+            {sending ? <Loader2 size={14} className="shrink-0 animate-spin" /> : <Send size={14} className="shrink-0" />}
+            {sending ? 'Sending...' : 'Send test'}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderResult = (channelId: ChannelId) => {
+    const note = result[channelId];
+    if (!note) return null;
+    return (
+      <p
+        role={note.ok ? 'status' : 'alert'}
+        className={`mt-3 flex items-start gap-1.5 text-sm ${note.ok ? 'text-green-700' : 'text-red-600'}`}
+      >
+        {note.ok ? (
+          <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+        ) : (
+          <XCircle size={15} className="mt-0.5 shrink-0" />
+        )}
+        <span className="min-w-0 break-words">{note.text}</span>
+      </p>
+    );
+  };
+
+  if (catalogLoading) {
     return <div className="flex min-h-[30vh] items-center justify-center text-sm text-gray-500">Loading integrations...</div>;
   }
 
+  if (catalogError && channels.length === 0) {
+    return (
+      <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        {catalogError}
+      </div>
+    );
+  }
+
+  const emailProvider = emailChannel?.providers.find((p) => p.id === emailForm.provider) || emailChannel?.providers[0];
+  const emailProviderHelp = emailProvider?.help || '';
+  const emailProviderDocs = emailProvider?.docs_url || '';
+  const emailProviderDocsLabel = emailProvider?.docs_label || '';
+  const isResend = emailForm.provider === 'resend';
+  const oauthAvailable = platform.googleOAuth || platform.microsoftOAuth;
+  const smsProvider = smsChannel ? providerOf(smsChannel) : null;
+  const smsConfigured = Boolean(smsProvider && smsProvider.require.every((key) => Boolean(draft[key])));
+
   return (
-    <div className="min-w-0 max-w-3xl space-y-5 sm:space-y-6">
-      <p className="text-sm text-gray-500">
-        Pick a provider for each channel. Fill the fields, save, then send a test message.
-        Each provider has a link that shows where to get the details.
-      </p>
+    <>
+      <div className="min-w-0 max-w-3xl space-y-5">
+        <p className="text-sm text-gray-500">
+          Connect WhatsApp and email in a couple of clicks. Scan a QR code or sign in with your mail account; the
+          platform tests the connection and saves it securely for you.
+        </p>
 
-      {channels.map((channel) => {
-        const provider = providerOf(channel);
-        const connected = provider.require.every((k) => !!draft[k]);
-        const note = result[channel.id];
+        {!canEdit && (
+          <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            Only an administrator can connect, test or disconnect integrations.
+          </div>
+        )}
+        {refreshError && (
+          <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            {refreshError}
+          </div>
+        )}
 
-        return (
-          <div key={channel.id} className="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+        {/* ============================== WHATSAPP ============================== */}
+        {whatsappChannel && (
+          <section className={cardClass} aria-label="WhatsApp connection">
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold text-gray-900 sm:text-lg">{channel.label}</h2>
-                <p className="mt-0.5 break-words text-sm text-gray-500">{channel.description}</p>
-              </div>
-              {connected && (
-                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
-                  <CheckCircle2 size={14} className="shrink-0" /> Ready
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-600">
+                  <MessageCircle size={20} />
                 </span>
-              )}
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold text-gray-900 sm:text-lg">{whatsappChannel.label}</h2>
+                  <p className="mt-0.5 break-words text-sm text-gray-500">{whatsappChannel.description}</p>
+                </div>
+              </div>
+              {connectedBadge(whatsappConnected)}
             </div>
 
-            <div className="mt-4">
-              <label className={labelClass}>Provider</label>
-              <select
-                className={`${fieldClass} mb-2`}
-                value={provider.id}
-                onChange={(e) => selectProvider(channel, channel.providers.find((p) => p.id === e.target.value) || provider)}
-              >
-                {channel.providers.map((p) => (
-                  <option key={p.id} value={p.id}>{p.label}{p.badge ? ` - ${p.badge}` : ''}</option>
-                ))}
-              </select>
-              <p className="mt-1 break-words text-xs text-gray-500">{provider.help}</p>
-              <a
-                href={provider.docs_url}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"
-              >
-                <ExternalLink size={12} className="shrink-0" /> {provider.docs_label}
-              </a>
-            </div>
-
-            {channel.id === 'whatsapp' && provider.id === 'meta_cloud' && webhooks.whatsapp && (
-              <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-3">
-                <p className="mb-1 text-xs font-medium text-gray-700">Webhook URL (paste this in Meta)</p>
-                <code className="block break-all text-xs text-gray-800">{webhooks.whatsapp}</code>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(webhooks.whatsapp);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1500);
-                  }}
-                  className="mt-2 inline-flex h-8 items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50"
-                >
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-                <p className="mt-1 text-xs text-gray-500">Meta needs a public HTTPS address. Use your live domain, not localhost.</p>
+            {whatsappConnected && (
+              <div className="mt-4 flex flex-col gap-3 rounded-lg border border-green-200 bg-green-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-medium text-green-800">
+                    Connected{settings?.whatsapp_connected_account ? `: ${settings.whatsapp_connected_account}` : ''}
+                  </p>
+                  <p className="break-words text-xs text-green-700">
+                    {actualWaProvider === 'meta_cloud' ? 'WhatsApp Cloud API (Meta)' : 'Evolution API (QR code)'}
+                    {settings?.whatsapp_phone_number ? ` · ${settings.whatsapp_phone_number}` : ''}
+                  </p>
+                </div>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={disconnectWhatsApp}
+                    disabled={Boolean(busy)}
+                    className={dangerButton}
+                  >
+                    {busy === 'whatsapp-disconnect' ? (
+                      <Loader2 size={14} className="shrink-0 animate-spin" />
+                    ) : (
+                      <Unplug size={14} className="shrink-0" />
+                    )}
+                    {busy === 'whatsapp-disconnect' ? 'Disconnecting...' : 'Disconnect'}
+                  </button>
+                )}
               </div>
             )}
 
-            <div className="mb-5 mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {provider.fields.map((f) => renderField(f))}
+            <div className="mt-5">
+              <p className={labelClass}>Choose how to connect</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="tablist" aria-label="WhatsApp connection method">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={waMethod === 'evolution'}
+                  onClick={() => setWaMethodOverride('evolution')}
+                  className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors ${
+                    waMethod === 'evolution'
+                      ? 'border-green-500 bg-green-50 ring-2 ring-green-500/20'
+                      : 'border-gray-200 bg-white hover:bg-gray-50'
+                  }`}
+                >
+                  <QrCode size={18} className={`mt-0.5 shrink-0 ${waMethod === 'evolution' ? 'text-green-700' : 'text-gray-500'}`} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-gray-900">QR code (Evolution API)</span>
+                    <span className="mt-0.5 block text-xs text-gray-500">Easiest. Scan once with WhatsApp on the business phone.</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={waMethod === 'meta_cloud'}
+                  onClick={() => setWaMethodOverride('meta_cloud')}
+                  className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors ${
+                    waMethod === 'meta_cloud'
+                      ? 'border-green-500 bg-green-50 ring-2 ring-green-500/20'
+                      : 'border-gray-200 bg-white hover:bg-gray-50'
+                  }`}
+                >
+                  <ShieldCheck size={18} className={`mt-0.5 shrink-0 ${waMethod === 'meta_cloud' ? 'text-green-700' : 'text-gray-500'}`} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-gray-900">WhatsApp Cloud API (Meta)</span>
+                    <span className="mt-0.5 block text-xs text-gray-500">Official Meta number. Paste your Phone Number ID and token.</span>
+                  </span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            {waMethod === 'evolution' && (
+              <div className="mt-4 rounded-lg border border-gray-200 p-3 sm:p-4">
+                <p className="text-sm text-gray-600">
+                  Click connect and scan the QR code with the business phone in WhatsApp &gt; Linked devices &gt; Link a
+                  device. The webhook is set up automatically.
+                </p>
+                {platform.evolution ? (
+                  <p className="mt-2 flex items-start gap-2 rounded-md bg-green-50 p-2.5 text-xs text-green-800">
+                    <ShieldCheck size={15} className="mt-0.5 shrink-0" />
+                    <span>This platform already has an Evolution API server connected — nothing else to paste.</span>
+                  </p>
+                ) : (
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="min-w-0">
+                      <label htmlFor="evo-url" className={labelClass}>Evolution API URL</label>
+                      <input
+                        id="evo-url"
+                        type="url"
+                        className={fieldClass}
+                        placeholder="https://evolution.yourdomain.com"
+                        value={evoForm.api_url}
+                        disabled={!canEdit}
+                        onChange={(e) => setEvoForm((form) => ({ ...form, api_url: e.target.value }))}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor="evo-key" className={labelClass}>Evolution API key</label>
+                      <input
+                        id="evo-key"
+                        type="password"
+                        autoComplete="new-password"
+                        className={fieldClass}
+                        placeholder={evolutionKeySaved ? 'Saved. Leave blank to keep it.' : 'AUTHENTICATION_API_KEY'}
+                        value={evoForm.api_key}
+                        disabled={!canEdit}
+                        onChange={(e) => setEvoForm((form) => ({ ...form, api_key: e.target.value }))}
+                      />
+                    </div>
+                    <p className="text-xs text-gray-500 sm:col-span-2">
+                      Running Evolution in Docker? Use the public HTTPS address of your Evolution server and the key from
+                      its <code>AUTHENTICATION_API_KEY</code>.{' '}
+                      <a
+                        href="https://doc.evolution-api.com/v2/en/get-started/introduction"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-green-700 hover:underline"
+                      >
+                        Evolution guide <ExternalLink size={11} />
+                      </a>
+                    </p>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={connectEvolution}
+                  disabled={!canEdit || Boolean(busy)}
+                  className={`${primaryButton} mt-3 w-full sm:w-auto`}
+                >
+                  {busy === 'whatsapp-evolution' ? (
+                    <Loader2 size={16} className="shrink-0 animate-spin" />
+                  ) : (
+                    <QrCode size={16} className="shrink-0" />
+                  )}
+                  {busy === 'whatsapp-evolution'
+                    ? 'Preparing QR code...'
+                    : whatsappConnected && actualWaProvider === 'evolution'
+                      ? 'Reconnect with QR code'
+                      : 'Connect with QR code'}
+                </button>
+              </div>
+            )}
+
+            {waMethod === 'meta_cloud' && (
+              <div className="mt-4 rounded-lg border border-gray-200 p-3 sm:p-4">
+                <form onSubmit={connectMeta} className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="min-w-0">
+                      <label htmlFor="meta-phone-id" className={labelClass}>Phone Number ID</label>
+                      <input
+                        id="meta-phone-id"
+                        type="text"
+                        className={fieldClass}
+                        placeholder="123456789012345"
+                        value={metaForm.phone_number_id}
+                        disabled={!canEdit}
+                        onChange={(e) => setMetaForm((form) => ({ ...form, phone_number_id: e.target.value }))}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor="meta-token" className={labelClass}>Access Token</label>
+                      <input
+                        id="meta-token"
+                        type="password"
+                        autoComplete="new-password"
+                        className={fieldClass}
+                        placeholder="EAAG..."
+                        value={metaForm.access_token}
+                        disabled={!canEdit}
+                        onChange={(e) => setMetaForm((form) => ({ ...form, access_token: e.target.value }))}
+                      />
+                    </div>
+                    <div className="min-w-0 sm:col-span-2">
+                      <label htmlFor="meta-app-secret" className={labelClass}>App Secret</label>
+                      <input
+                        id="meta-app-secret"
+                        type="password"
+                        autoComplete="new-password"
+                        className={fieldClass}
+                        placeholder={appSecretSaved ? 'Saved. Leave blank to keep it.' : 'From Meta > App settings > Basic'}
+                        value={metaForm.app_secret}
+                        disabled={!canEdit}
+                        onChange={(e) => setMetaForm((form) => ({ ...form, app_secret: e.target.value }))}
+                      />
+                      <p className="mt-1 text-xs text-gray-500">
+                        Used to verify that incoming webhooks really come from Meta. Required for live use.
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    Find these in Meta &gt; WhatsApp &gt; API Setup. Use a permanent system user token so it does not
+                    expire.{' '}
+                    <a
+                      href={whatsappChannel.providers.find((p) => p.id === 'meta_cloud')?.docs_url || 'https://developers.facebook.com/docs/whatsapp/cloud-api/get-started'}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-green-700 hover:underline"
+                    >
+                      Meta setup guide <ExternalLink size={11} />
+                    </a>
+                  </p>
+                  <button type="submit" disabled={!canEdit || Boolean(busy)} className={`${primaryButton} w-full sm:w-auto`}>
+                    {busy === 'whatsapp-meta' ? (
+                      <Loader2 size={16} className="shrink-0 animate-spin" />
+                    ) : (
+                      <ShieldCheck size={16} className="shrink-0" />
+                    )}
+                    {busy === 'whatsapp-meta'
+                      ? 'Checking with Meta...'
+                      : whatsappConnected && actualWaProvider === 'meta_cloud'
+                        ? 'Update Meta connection'
+                        : 'Connect Meta WhatsApp'}
+                  </button>
+                </form>
+
+                {showMetaDetails && (
+                  <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Webhook details for Meta</p>
+                    {metaWebhookUrl && (
+                      <div className="mt-2">
+                        <p className="mb-1 text-xs font-medium text-gray-700">Callback URL</p>
+                        <div className="flex items-center gap-2">
+                          <code className="min-w-0 flex-1 break-all rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-800">
+                            {metaWebhookUrl}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => copyText('meta-webhook', metaWebhookUrl)}
+                            className={copyButton}
+                          >
+                            {copiedKey === 'meta-webhook' ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {metaVerifyToken && (
+                      <div className="mt-2">
+                        <p className="mb-1 text-xs font-medium text-gray-700">Verify token</p>
+                        <div className="flex items-center gap-2">
+                          <code className="min-w-0 flex-1 break-all rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-800">
+                            {metaVerifyToken}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => copyText('meta-token', metaVerifyToken)}
+                            className={copyButton}
+                          >
+                            {copiedKey === 'meta-token' ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    <p className="mt-2 text-xs text-gray-500">
+                      In Meta &gt; WhatsApp &gt; Configuration, paste the callback URL, enter the verify token, and
+                      subscribe to the <code>messages</code> webhook field.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {renderTest('whatsapp', 'Test phone number with country code, e.g. +256700000000', 'Send a WhatsApp test message')}
+            <p className="mt-2 text-xs text-gray-500">
+              The test message arrives on the number you type above, not on the business phone. A phone logged in to the
+              business number cannot show its own messages. On a brand new number, Meta can only message people outside
+              the 24-hour window with an approved template, and the test number can only message numbers on your Meta
+              recipient list.
+            </p>
+            {renderResult('whatsapp')}
+            {renderAdvanced(whatsappChannel)}
+          </section>
+        )}
+
+        {/* ================================ EMAIL =============================== */}
+        {emailChannel && (
+          <section className={cardClass} aria-label="Email connection">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600">
+                  <Mail size={20} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold text-gray-900 sm:text-lg">{emailChannel.label}</h2>
+                  <p className="mt-0.5 break-words text-sm text-gray-500">{emailChannel.description}</p>
+                </div>
+              </div>
+              {connectedBadge(emailConnected)}
+            </div>
+
+            {emailConnected && (
+              <div className="mt-4 flex flex-col gap-3 rounded-lg border border-green-200 bg-green-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-medium text-green-800">
+                    Connected{emailAccount ? `: ${emailAccount}` : ''}
+                  </p>
+                  <p className="text-xs text-green-700">{emailMethodLabel}</p>
+                </div>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={disconnectEmail}
+                    disabled={Boolean(busy)}
+                    className={dangerButton}
+                  >
+                    {busy === 'email-disconnect' ? (
+                      <Loader2 size={14} className="shrink-0 animate-spin" />
+                    ) : (
+                      <Unplug size={14} className="shrink-0" />
+                    )}
+                    {busy === 'email-disconnect' ? 'Disconnecting...' : 'Disconnect'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {oauthAvailable ? (
+              <div className="mt-5">
+                <p className={labelClass}>One-click sign in</p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  {platform.googleOAuth && (
+                    <button
+                      type="button"
+                      onClick={() => startOAuth('google')}
+                      disabled={!canEdit || Boolean(busy)}
+                      className={`${neutralButton} w-full sm:w-auto`}
+                    >
+                      {busy === 'oauth-google' ? (
+                        <Loader2 size={16} className="shrink-0 animate-spin" />
+                      ) : (
+                        <Mail size={16} className="shrink-0" />
+                      )}
+                      {busy === 'oauth-google' ? 'Waiting for Google...' : 'Continue with Google'}
+                    </button>
+                  )}
+                  {platform.microsoftOAuth && (
+                    <button
+                      type="button"
+                      onClick={() => startOAuth('microsoft')}
+                      disabled={!canEdit || Boolean(busy)}
+                      className={`${neutralButton} w-full sm:w-auto`}
+                    >
+                      {busy === 'oauth-microsoft' ? (
+                        <Loader2 size={16} className="shrink-0 animate-spin" />
+                      ) : (
+                        <Mail size={16} className="shrink-0" />
+                      )}
+                      {busy === 'oauth-microsoft' ? 'Waiting for Microsoft...' : 'Continue with Microsoft'}
+                    </button>
+                  )}
+                </div>
+                <p className="mt-2 text-xs text-gray-500">
+                  Sign in with the mailbox that should send requirements and follow-ups. Access is saved encrypted so
+                  follow-ups can still send after the sign-in window closes.
+                </p>
+                <div className="my-4 flex items-center gap-3 text-xs text-gray-400">
+                  <span className="h-px flex-1 bg-gray-200" />
+                  or use an app password
+                  <span className="h-px flex-1 bg-gray-200" />
+                </div>
+              </div>
+            ) : (
+              <p className="mt-4 rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
+                Google / Microsoft one-click sign in is not configured on this server. Use your email app password
+                below, or ask the administrator to add the OAuth keys shown in <code>.env.example</code>.
+              </p>
+            )}
+
+            <form onSubmit={connectEmail} className="mt-4 space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0 sm:col-span-2">
+                  <label htmlFor="email-app-provider" className={labelClass}>Email provider</label>
+                  <select
+                    id="email-app-provider"
+                    className={fieldClass}
+                    value={emailForm.provider}
+                    disabled={!canEdit}
+                    onChange={(e) => changeEmailProvider(e.target.value)}
+                  >
+                    {emailChannel.providers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}{p.badge ? ` - ${p.badge}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {emailProviderHelp && (
+                    <p className="mt-1 break-words text-xs text-gray-500">
+                      {emailProviderHelp}{' '}
+                      {emailProviderDocs && (
+                        <a
+                          href={emailProviderDocs}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-green-700 hover:underline"
+                        >
+                          {emailProviderDocsLabel} <ExternalLink size={11} />
+                        </a>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="email-app-address" className={labelClass}>
+                    {isResend ? 'Send from this email address' : 'Email address'}
+                  </label>
+                  <input
+                    id="email-app-address"
+                    type="email"
+                    autoComplete="email"
+                    className={fieldClass}
+                    placeholder={emailForm.provider === 'gmail' ? 'you@gmail.com' : 'you@yourbusiness.com'}
+                    value={emailForm.email}
+                    disabled={!canEdit}
+                    onChange={(e) => setEmailForm((form) => ({ ...form, email: e.target.value }))}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="email-app-password" className={labelClass}>
+                    {isResend ? 'Resend API key' : 'App password'}
+                  </label>
+                  <input
+                    id="email-app-password"
+                    type="password"
+                    autoComplete="new-password"
+                    className={fieldClass}
+                    placeholder={isResend ? 're_...' : 'Paste the app password'}
+                    value={emailForm.password}
+                    disabled={!canEdit}
+                    onChange={(e) => setEmailForm((form) => ({ ...form, password: e.target.value }))}
+                  />
+                </div>
+                {emailForm.provider === 'smtp' && (
+                  <>
+                    <div className="min-w-0">
+                      <label htmlFor="email-app-host" className={labelClass}>Mail server</label>
+                      <input
+                        id="email-app-host"
+                        type="text"
+                        className={fieldClass}
+                        placeholder="smtp.yourprovider.com"
+                        value={emailForm.host}
+                        disabled={!canEdit}
+                        onChange={(e) => setEmailForm((form) => ({ ...form, host: e.target.value }))}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label htmlFor="email-app-port" className={labelClass}>Port</label>
+                      <input
+                        id="email-app-port"
+                        type="number"
+                        min="1"
+                        max="65535"
+                        className={fieldClass}
+                        placeholder="587"
+                        value={emailForm.port}
+                        disabled={!canEdit}
+                        onChange={(e) => setEmailForm((form) => ({ ...form, port: e.target.value }))}
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 shrink-0 rounded border-gray-300 accent-green-600"
+                        checked={emailForm.secure}
+                        disabled={!canEdit}
+                        onChange={(e) => setEmailForm((form) => ({ ...form, secure: e.target.checked }))}
+                      />
+                      Use TLS on port 465 (leave off for STARTTLS on port 587)
+                    </label>
+                  </>
+                )}
+                <div className="min-w-0">
+                  <label htmlFor="email-app-name" className={labelClass}>Sender name (optional)</label>
+                  <input
+                    id="email-app-name"
+                    type="text"
+                    className={fieldClass}
+                    placeholder="Your business name"
+                    value={emailForm.sender_name}
+                    disabled={!canEdit}
+                    onChange={(e) => setEmailForm((form) => ({ ...form, sender_name: e.target.value }))}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="email-app-test-to" className={labelClass}>Send test email to (optional)</label>
+                  <input
+                    id="email-app-test-to"
+                    type="email"
+                    className={fieldClass}
+                    placeholder="you@example.com"
+                    value={emailForm.test_to}
+                    disabled={!canEdit}
+                    onChange={(e) => setEmailForm((form) => ({ ...form, test_to: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <button type="submit" disabled={!canEdit || Boolean(busy)} className={`${primaryButton} w-full sm:w-auto`}>
+                  {busy === 'email-connect' ? (
+                    <Loader2 size={16} className="shrink-0 animate-spin" />
+                  ) : (
+                    <Mail size={16} className="shrink-0" />
+                  )}
+                  {busy === 'email-connect' ? 'Checking login...' : 'Connect email'}
+                </button>
+                <p className="text-xs text-gray-500">
+                  We test the login before saving. Your password is encrypted and never shown again.
+                </p>
+              </div>
+            </form>
+
+            {renderTest('email', 'Test email address', 'Send a test email')}
+            {renderResult('email')}
+            {renderAdvanced(emailChannel)}
+          </section>
+        )}
+
+        {/* ================================= SMS =============================== */}
+        {smsChannel && (
+          <section className={cardClass} aria-label="SMS connection">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600">
+                  <Smartphone size={20} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold text-gray-900 sm:text-lg">{smsChannel.label}</h2>
+                  <p className="mt-0.5 break-words text-sm text-gray-500">{smsChannel.description}</p>
+                </div>
+              </div>
+              {connectedBadge(smsConfigured, 'Configured')}
+            </div>
+
+            <div className="mt-4">{renderRawForm(smsChannel)}</div>
+            {renderTest('sms', 'Test phone number with country code', 'Send a test SMS')}
+            {renderResult('sms')}
+          </section>
+        )}
+      </div>
+
+      {/* ============================ QR CODE MODAL ============================ */}
+      {qr.open && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Connect WhatsApp with QR code"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-center shadow-xl">
+            <div className="flex items-start justify-between gap-3 text-left">
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold text-gray-900">Connect WhatsApp</h3>
+                <p className="text-xs text-gray-500">WhatsApp &gt; Linked devices &gt; Link a device</p>
+              </div>
               <button
                 type="button"
-                onClick={() => save(channel)}
-                disabled={busy === channel.id}
-                className="inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-green-600 px-5 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Close QR window"
+                onClick={closeQr}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100"
               >
-                {busy === channel.id ? 'Working...' : 'Save'}
+                <X size={18} />
               </button>
-              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-                <input
-                  className={`${fieldClass} min-w-0 flex-1`}
-                  placeholder={channel.id === 'email' ? 'Test email address' : 'Test phone number'}
-                  value={testTo[channel.id] || ''}
-                  onChange={(e) => setTestTo({ ...testTo, [channel.id]: e.target.value })}
-                />
-                <button
-                  type="button"
-                  onClick={() => test(channel)}
-                  disabled={busy === channel.id}
-                  className="inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-green-600 bg-white px-4 text-sm font-medium text-green-700 transition-colors hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Send test
-                </button>
-              </div>
             </div>
 
-            {channel.id === 'whatsapp' && (
-              <p className="mt-3 text-xs text-gray-500">
-                The test message arrives on the phone you type in the box, not on the business phone. A phone that
-                is logged in to the business number cannot show its own messages. On a brand new number, Meta can
-                only message people outside the 24-hour window with an approved template, and the test number can
-                only message numbers on your Meta recipient list.
-              </p>
-            )}
-
-            {note && (
-              <p className={`mt-3 flex items-start gap-1.5 text-sm ${note.ok ? 'text-green-700' : 'text-red-600'}`}>
-                {note.ok
-                  ? <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
-                  : <XCircle size={14} className="mt-0.5 shrink-0" />}
-                <span className="min-w-0 break-words">{note.text}</span>
-              </p>
+            {qr.status === 'connected' ? (
+              <div className="py-6">
+                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-100 text-green-700">
+                  <CheckCircle2 size={30} />
+                </div>
+                <p className="mt-3 text-base font-semibold text-gray-900">WhatsApp connected</p>
+                <p className="mt-1 break-words text-sm text-gray-500">
+                  {qr.account || 'Your business number is now linked.'}
+                </p>
+                <button type="button" onClick={closeQr} className={`${primaryButton} mt-5 w-full`}>
+                  Done
+                </button>
+              </div>
+            ) : qr.status === 'error' ? (
+              <div className="py-6">
+                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-red-100 text-red-600">
+                  <XCircle size={30} />
+                </div>
+                <p className="mt-3 break-words text-sm text-gray-600">{qr.error || 'Could not create a QR code.'}</p>
+                <button
+                  type="button"
+                  onClick={retryQr}
+                  disabled={!canEdit || busy === 'whatsapp-qr'}
+                  className={`${primaryButton} mt-5 w-full`}
+                >
+                  {busy === 'whatsapp-qr' ? <Loader2 size={16} className="shrink-0 animate-spin" /> : null}
+                  {busy === 'whatsapp-qr' ? 'Trying again...' : 'Try again'}
+                </button>
+              </div>
+            ) : (
+              <div className="py-4">
+                {qr.qr?.base64 ? (
+                  <img
+                    src={qrImageSrc(qr.qr.base64)}
+                    alt="WhatsApp QR code"
+                    className="mx-auto h-60 w-60 rounded-lg border border-gray-200 bg-white object-contain"
+                  />
+                ) : (
+                  <div className="mx-auto max-w-full rounded-lg border border-gray-200 bg-gray-50 p-3">
+                    <p className="text-xs text-gray-500">QR code data</p>
+                    <code className="mt-1 block break-all text-xs text-gray-800">
+                      {qr.qr?.pairingCode || qr.qr?.code || 'No QR code was returned.'}
+                    </code>
+                  </div>
+                )}
+                <div className="mt-3 flex items-center justify-center gap-2 text-sm text-gray-600">
+                  <Loader2 size={16} className="shrink-0 animate-spin text-green-600" />
+                  <span>Waiting for you to scan...</span>
+                </div>
+                {qr.qr?.pairingCode && (
+                  <p className="mt-1 text-xs text-gray-500">
+                    Pairing code: <span className="font-mono font-semibold">{qr.qr.pairingCode}</span>
+                  </p>
+                )}
+                {qr.warning && <p className="mt-2 break-words text-xs text-amber-600">{qr.warning}</p>}
+                <button
+                  type="button"
+                  onClick={retryQr}
+                  disabled={!canEdit || busy === 'whatsapp-qr'}
+                  className="mt-4 text-sm font-medium text-green-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy === 'whatsapp-qr' ? 'Refreshing...' : 'Get a new QR code'}
+                </button>
+              </div>
             )}
           </div>
-        );
-      })}
-    </div>
+        </div>
+      )}
+    </>
   );
 }

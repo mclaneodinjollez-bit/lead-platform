@@ -375,6 +375,14 @@ ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS sms_api_secret TEXT; -- enc
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS sms_from VARCHAR(30);
 ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS sms_enabled BOOLEAN DEFAULT FALSE;
 
+-- UPGRADE: Easier one-click connections (QR / OAuth) and connection status.
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS whatsapp_connected_at TIMESTAMPTZ;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS whatsapp_connected_account VARCHAR(255);
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS email_auth_type VARCHAR(20) DEFAULT 'smtp';
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS email_oauth_refresh_token TEXT; -- encrypted at app layer
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS email_connected_at TIMESTAMPTZ;
+ALTER TABLE tenant_settings ADD COLUMN IF NOT EXISTS email_connected_email VARCHAR(255);
+
 -- Allow SMS as a follow-up channel
 ALTER TABLE follow_ups DROP CONSTRAINT IF EXISTS follow_ups_channel_check;
 ALTER TABLE follow_ups ADD CONSTRAINT follow_ups_channel_check CHECK (channel IN ('whatsapp','email','sms','both'));
@@ -394,3 +402,27 @@ CREATE TABLE IF NOT EXISTS file_blobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_file_blobs_tenant ON file_blobs(tenant_id);
+
+-- ============================================================
+-- UPGRADE: Reliable follow-up processing, message idempotency
+-- Safe to run more than once.
+-- ============================================================
+
+-- Follow-ups can be claimed by a worker ("processing") with a lock that expires
+-- if the process dies, and retried a few times before being marked failed.
+ALTER TABLE follow_ups ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
+ALTER TABLE follow_ups ADD COLUMN IF NOT EXISTS attempts INTEGER DEFAULT 0;
+ALTER TABLE follow_ups DROP CONSTRAINT IF EXISTS follow_ups_status_check;
+ALTER TABLE follow_ups ADD CONSTRAINT follow_ups_status_check
+  CHECK (status IN ('pending','processing','sent','cancelled','failed','skipped'));
+
+-- Keep index for finding due work quickly.
+CREATE INDEX IF NOT EXISTS idx_followups_due ON follow_ups(status, scheduled_at);
+
+-- Follow-up defaults now include channel and template fields and at most three steps.
+ALTER TABLE tenant_settings ALTER COLUMN followup_rules SET DEFAULT
+  '{"first_hours":24,"second_days":3,"third_days":7,"max_followups":3,"stop_on_reply":true,"channel":"whatsapp","whatsapp_template_name":""}'::jsonb;
+
+-- Speed up duplicate webhook detection and delivery status updates.
+CREATE INDEX IF NOT EXISTS idx_messages_wa_id ON messages(tenant_id, whatsapp_message_id);
+CREATE INDEX IF NOT EXISTS idx_messages_lead_created ON messages(tenant_id, lead_id, created_at DESC);

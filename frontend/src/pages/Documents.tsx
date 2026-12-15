@@ -1,39 +1,58 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
-import { Upload, Trash2, File } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { Upload, Trash2, File, XCircle } from 'lucide-react';
 
 export default function Documents() {
+  const { user } = useAuth();
+  const canEdit = ['admin', 'super_admin', 'sales_manager'].includes(user?.role || '');
+
   const [docs, setDocs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   const fetchDocs = async () => {
     setLoading(true);
     try {
       const res = await api.get('/documents');
-      setDocs(res.data);
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
+      setDocs(Array.isArray(res.data) ? res.data : []);
+    } catch (err: any) {
+      setActionError(err.response?.data?.error || 'Could not load documents.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { fetchDocs(); }, []);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setUploading(true);
+    setActionError('');
     const formData = new FormData();
     formData.append('file', file);
     try {
       await api.post('/documents/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-      fetchDocs();
-    } catch (err: any) { alert(err.response?.data?.error || 'Upload failed'); }
-    finally { setUploading(false); }
+      await fetchDocs();
+    } catch (err: any) {
+      setActionError(err.response?.data?.error || 'Upload failed.');
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const deleteDoc = async (id: string) => {
-    if (!confirm('Delete this document?')) return;
-    try { await api.delete(`/documents/${id}`); fetchDocs(); } catch (e) { console.error(e); }
+  const deleteDoc = async (doc: any) => {
+    if (!confirm(`Delete ${doc.name}?`)) return;
+    setActionError('');
+    try {
+      await api.delete(`/documents/${doc.id}`);
+      await fetchDocs();
+    } catch (err: any) {
+      setActionError(err.response?.data?.error || 'Could not delete the document.');
+    }
   };
 
   const formatSize = (bytes: number) => {
@@ -46,12 +65,33 @@ export default function Documents() {
   return (
     <div className="min-w-0">
       <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Documents</h1>
-        <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700">
-          <Upload size={16} className="shrink-0" /> {uploading ? 'Uploading...' : 'Upload'}
-          <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} />
-        </label>
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Documents</h1>
+          <p className="mt-1 text-sm text-gray-500">Shared files for your team and leads.</p>
+        </div>
+        {canEdit && (
+          <label className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700 ${uploading ? 'pointer-events-none opacity-50' : ''}`}>
+            <Upload size={16} className="shrink-0" /> {uploading ? 'Uploading...' : 'Upload'}
+            <input
+              type="file"
+              className="hidden"
+              onChange={handleUpload}
+              disabled={uploading}
+              accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.csv,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip"
+            />
+          </label>
+        )}
       </div>
+
+      {actionError && (
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <span className="flex min-w-0 items-start gap-2">
+            <XCircle size={16} className="mt-0.5 shrink-0" />
+            <span className="min-w-0 break-words">{actionError}</span>
+          </span>
+          <button type="button" onClick={() => setActionError('')} className="shrink-0 text-xs font-medium underline">Dismiss</button>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex min-h-[30vh] items-center justify-center text-sm text-gray-400">Loading...</div>
@@ -74,7 +114,12 @@ export default function Documents() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <File size={16} className="shrink-0 text-gray-400" />
-                        <a href={d.file_url} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-green-600 hover:underline">
+                        <a
+                          href={d.download_url || d.file_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="break-all font-medium text-green-600 hover:underline"
+                        >
                           {d.name}
                         </a>
                       </div>
@@ -83,14 +128,18 @@ export default function Documents() {
                     <td className="whitespace-nowrap px-4 py-3 text-gray-500">{formatSize(d.file_size)}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-gray-500">{new Date(d.created_at).toLocaleDateString()}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        aria-label="Delete document"
-                        onClick={() => deleteDoc(d.id)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-500 transition-colors hover:bg-red-50"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          aria-label={`Delete ${d.name}`}
+                          onClick={() => deleteDoc(d)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-500 transition-colors hover:bg-red-50"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

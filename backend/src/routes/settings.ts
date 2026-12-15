@@ -1,19 +1,29 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole } from '../middleware/auth';
+import config from '../config';
 import pool from '../db/connection';
-import { encrypt, decrypt } from '../utils/crypto';
+import { encrypt } from '../utils/crypto';
 import auditLog from '../utils/audit';
 import { INTEGRATIONS } from '../config/integrations';
-import { getWhatsAppService } from '../services/whatsapp';
+import { getWhatsAppService } from '../services/whatsapp-client';
 import { getEmailService } from '../services/email';
 import { SmsService } from '../services/sms';
+import {
+  getTenantSettings,
+  maskSecrets,
+  MASKED_SECRET,
+  SECRET_FIELDS,
+} from '../services/tenant-settings';
+import { normalizeFollowUpRules } from '../services/followup';
+import { parseBody } from '../utils/validation';
 
 const router = Router();
 router.use(authenticate);
 router.use(tenantScope);
 router.use(requireTenant);
 
-// Get tenant + settings
+// Get tenant + settings (secrets are masked)
 router.get('/', async (req: AuthRequest, res) => {
   try {
     const tenantId = (req as any).tenantId;
@@ -21,15 +31,7 @@ router.get('/', async (req: AuthRequest, res) => {
     const settingsRes = await pool.query('SELECT * FROM tenant_settings WHERE tenant_id = $1', [tenantId]);
 
     const tenant = tenantRes.rows[0];
-    const settings = settingsRes.rows[0] || {};
-
-    // Mask secrets
-    if (settings.whatsapp_api_key) settings.whatsapp_api_key = '***encrypted***';
-    if (settings.whatsapp_access_token) settings.whatsapp_access_token = '***encrypted***';
-    if (settings.smtp_password) settings.smtp_password = '***encrypted***';
-    if (settings.ai_api_key) settings.ai_api_key = '***encrypted***';
-    if (settings.sms_api_key) settings.sms_api_key = '***encrypted***';
-    if (settings.sms_api_secret) settings.sms_api_secret = '***encrypted***';
+    const settings = maskSecrets(settingsRes.rows[0] || {});
 
     res.json({ tenant, settings });
   } catch (err: any) {
@@ -37,18 +39,47 @@ router.get('/', async (req: AuthRequest, res) => {
   }
 });
 
+const tenantSchema = z.object({
+  name: z.string().trim().min(1).max(255).optional(),
+  logo_url: z.string().trim().max(2048).nullable().optional(),
+  primary_color: z.string().trim().regex(/^#[0-9a-fA-F]{3,8}$/, 'Use a hex colour like #25D366').optional(),
+  secondary_color: z.string().trim().regex(/^#[0-9a-fA-F]{3,8}$/, 'Use a hex colour like #128C7E').optional(),
+  website_url: z.string().trim().max(2048).nullable().optional(),
+  industry: z.string().trim().max(100).nullable().optional(),
+  timezone: z.string().trim().max(50).optional(),
+  locale: z.string().trim().max(10).optional(),
+});
+
 // Update tenant branding
-router.put('/tenant', async (req: AuthRequest, res) => {
+router.put('/tenant', requireRole('admin'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(tenantSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   try {
     const tenantId = (req as any).tenantId;
-    const { name, logo_url, primary_color, secondary_color, website_url, industry, timezone, locale } = req.body;
-
+    const d = parsed.data;
     const result = await pool.query(
-      `UPDATE tenants SET name=COALESCE($1,name), logo_url=COALESCE($2,logo_url), primary_color=COALESCE($3,primary_color),
-       secondary_color=COALESCE($4,secondary_color), website_url=COALESCE($5,website_url), industry=COALESCE($6,industry),
-       timezone=COALESCE($7,timezone), locale=COALESCE($8,locale), updated_at=NOW()
+      `UPDATE tenants SET
+         name = COALESCE($1, name),
+         logo_url = COALESCE($2, logo_url),
+         primary_color = COALESCE($3, primary_color),
+         secondary_color = COALESCE($4, secondary_color),
+         website_url = COALESCE($5, website_url),
+         industry = COALESCE($6, industry),
+         timezone = COALESCE($7, timezone),
+         locale = COALESCE($8, locale),
+         updated_at = NOW()
        WHERE id = $9 RETURNING *`,
-      [name, logo_url, primary_color, secondary_color, website_url, industry, timezone, locale, tenantId]
+      [
+        d.name,
+        d.logo_url === '' ? null : d.logo_url,
+        d.primary_color,
+        d.secondary_color,
+        d.website_url === '' ? null : d.website_url,
+        d.industry === '' ? null : d.industry,
+        d.timezone,
+        d.locale,
+        tenantId,
+      ]
     );
 
     await auditLog({ tenantId, userId: req.user!.id, action: 'settings.tenant_updated', entityType: 'tenant', entityId: tenantId });
@@ -58,31 +89,81 @@ router.put('/tenant', async (req: AuthRequest, res) => {
   }
 });
 
+const configSchema = z.object({
+  whatsapp_provider: z.string().trim().max(30).optional(),
+  whatsapp_instance_name: z.string().trim().max(100).optional(),
+  whatsapp_api_url: z.string().trim().max(2048).optional(),
+  whatsapp_api_key: z.string().max(4000).optional(),
+  whatsapp_phone_number: z.string().trim().max(30).optional(),
+  whatsapp_webhook_secret: z.string().max(500).optional(),
+  whatsapp_connection_type: z.enum(['cloud_api', 'baileys']).optional(),
+  whatsapp_phone_number_id: z.string().trim().max(100).optional(),
+  whatsapp_access_token: z.string().max(4000).optional(),
+  whatsapp_verify_token: z.string().trim().max(100).optional(),
+  email_provider: z.string().trim().max(30).optional(),
+  smtp_host: z.string().trim().max(255).optional(),
+  smtp_port: z.coerce.number().int().min(1).max(65535).optional(),
+  smtp_user: z.string().trim().max(255).optional(),
+  smtp_password: z.string().max(1000).optional(),
+  smtp_from_name: z.string().trim().max(100).optional(),
+  smtp_from_email: z.string().trim().max(255).optional(),
+  smtp_secure: z.boolean().optional(),
+  sms_provider: z.string().trim().max(30).optional(),
+  sms_api_key: z.string().max(1000).optional(),
+  sms_api_secret: z.string().max(2048).optional(),
+  sms_from: z.string().trim().max(30).optional(),
+  sms_enabled: z.boolean().optional(),
+  ai_provider: z.enum(['openai', 'dify', 'ollama', 'custom']).optional(),
+  ai_api_url: z.string().trim().max(2048).optional(),
+  ai_api_key: z.string().max(1000).optional(),
+  ai_model: z.string().trim().max(100).optional(),
+  ai_system_prompt: z.string().max(8000).optional(),
+  ai_knowledge_base_id: z.string().trim().max(100).optional(),
+  ai_temperature: z.coerce.number().min(0).max(2).optional(),
+  ai_max_tokens: z.coerce.number().int().min(50).max(4000).optional(),
+  followup_rules: z.any().optional(),
+  business_hours: z.any().optional(),
+  welcome_message: z.string().max(3000).optional(),
+  optout_keywords: z.array(z.string().trim().min(1).max(50)).max(30).optional(),
+});
+
 // Update settings
-router.put('/config', async (req: AuthRequest, res) => {
+router.put('/config', requireRole('admin'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(configSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   try {
     const tenantId = (req as any).tenantId;
-    const fields = req.body;
+    const fields: Record<string, any> = { ...parsed.data };
 
-    // Encrypt secrets (skip the mask, and skip empty values that mean "keep the saved one")
-    const secretFields = ['whatsapp_api_key', 'whatsapp_access_token', 'smtp_password', 'ai_api_key', 'sms_api_key', 'sms_api_secret'];
-    for (const key of secretFields) {
+    // Encrypt secrets. Empty values and the mask mean "keep the saved value".
+    for (const key of SECRET_FIELDS) {
       const value = fields[key];
-      if (typeof value !== 'string') continue;
-      if (value === '' || value === '***encrypted***') {
+      if (value === undefined) continue;
+      if (typeof value !== 'string' || value === '' || value === MASKED_SECRET) {
         delete fields[key];
       } else {
         fields[key] = encrypt(value);
       }
     }
 
-    const allowed = ['whatsapp_provider', 'whatsapp_instance_name', 'whatsapp_api_url', 'whatsapp_api_key', 'whatsapp_phone_number',
+    if (fields.followup_rules !== undefined) {
+      fields.followup_rules = normalizeFollowUpRules(fields.followup_rules);
+    }
+    if (fields.optout_keywords !== undefined) {
+      fields.optout_keywords = Array.from(
+        new Set((fields.optout_keywords as string[]).map((k) => k.trim().toLowerCase()).filter(Boolean))
+      );
+    }
+
+    const allowed = [
+      'whatsapp_provider', 'whatsapp_instance_name', 'whatsapp_api_url', 'whatsapp_api_key', 'whatsapp_phone_number',
       'whatsapp_webhook_secret', 'whatsapp_connection_type', 'whatsapp_phone_number_id', 'whatsapp_access_token',
       'whatsapp_verify_token', 'email_provider', 'smtp_host', 'smtp_port', 'smtp_user', 'smtp_password',
       'smtp_from_name', 'smtp_from_email', 'smtp_secure', 'sms_provider', 'sms_api_key', 'sms_api_secret', 'sms_from',
       'sms_enabled', 'ai_provider', 'ai_api_url', 'ai_api_key', 'ai_model',
       'ai_system_prompt', 'ai_knowledge_base_id', 'ai_temperature', 'ai_max_tokens', 'followup_rules',
-      'business_hours', 'welcome_message', 'optout_keywords'];
+      'business_hours', 'welcome_message', 'optout_keywords',
+    ];
 
     const sets: string[] = [];
     const params: any[] = [];
@@ -95,7 +176,7 @@ router.put('/config', async (req: AuthRequest, res) => {
       }
     }
 
-    if (sets.length === 0) return res.status(400).json({ error: 'No fields' });
+    if (sets.length === 0) return res.status(400).json({ error: 'No fields to update' });
 
     params.push(tenantId);
     const result = await pool.query(
@@ -103,19 +184,15 @@ router.put('/config', async (req: AuthRequest, res) => {
       params
     );
 
-    // Mask secrets in response
-    const s = result.rows[0];
-    if (s) {
-      if (s.whatsapp_api_key) s.whatsapp_api_key = '***encrypted***';
-      if (s.whatsapp_access_token) s.whatsapp_access_token = '***encrypted***';
-      if (s.smtp_password) s.smtp_password = '***encrypted***';
-      if (s.ai_api_key) s.ai_api_key = '***encrypted***';
-      if (s.sms_api_key) s.sms_api_key = '***encrypted***';
-      if (s.sms_api_secret) s.sms_api_secret = '***encrypted***';
-    }
-
-    await auditLog({ tenantId, userId: req.user!.id, action: 'settings.config_updated', entityType: 'tenant_settings', entityId: tenantId });
-    res.json(s);
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'settings.config_updated',
+      entityType: 'tenant_settings',
+      entityId: tenantId,
+      details: { fields: Object.keys(fields) },
+    });
+    res.json(maskSecrets(result.rows[0]));
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -125,20 +202,30 @@ router.put('/config', async (req: AuthRequest, res) => {
 router.get('/integrations', async (req: AuthRequest, res) => {
   const tenantId = (req as any).tenantId;
   // Meta and other providers must reach this URL from the internet.
-  const base = (process.env.BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const base = (config.baseUrl || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   res.json({
     channels: INTEGRATIONS,
     webhooks: {
       whatsapp: `${base}/api/webhooks/whatsapp/${tenantId}`,
     },
+    platform: {
+      evolution: Boolean(config.evolutionUrl && config.evolutionApiKey),
+      googleOAuth: Boolean(config.googleClientId && config.googleClientSecret),
+      microsoftOAuth: Boolean(config.microsoftClientId && config.microsoftClientSecret),
+    },
   });
 });
 
 // Test one channel with the saved settings. Body: { to?: string }
-router.post('/test/:channel', async (req: AuthRequest, res) => {
+router.post('/test/:channel', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
   const tenantId = (req as any).tenantId;
   const channel = req.params.channel;
   const to = String(req.body?.to || '').trim();
+  if (to.length > 255) return res.status(400).json({ error: 'Test destination is too long.' });
+  if (channel === 'whatsapp') {
+    // Send a free-form test only if it still has the 24-hour window available;
+    // sendText will surface Meta's error clearly otherwise.
+  }
 
   try {
     const settings = await getTenantSettings(tenantId);
@@ -162,7 +249,7 @@ router.post('/test/:channel', async (req: AuthRequest, res) => {
       const sent = await service.sendText(to, 'Test message from your lead platform. WhatsApp works.');
       const isMeta = (settings.whatsapp_provider || 'evolution') === 'meta_cloud';
       // Meta returns a message id when it accepts the message. Without an id, nothing was sent.
-      const messageId = sent?.messages?.[0]?.id;
+      const messageId = sent?.messages?.[0]?.id || sent?.key?.id || null;
       if (isMeta && !messageId) {
         return res.status(502).json({ error: `Meta did not accept the message: ${JSON.stringify(sent).slice(0, 300)}` });
       }
@@ -209,12 +296,12 @@ router.post('/test/:channel', async (req: AuthRequest, res) => {
 
     return res.status(400).json({ error: 'Unknown channel. Use whatsapp, email or sms.' });
   } catch (err: any) {
-    const detail = err.response?.data?.message || err.response?.data?.error?.message || err.message;
-    res.status(502).json({ error: detail || 'The test failed.' });
+    const detail = err.response?.data?.message || err.response?.data?.error?.message || err.response?.data?.error || err.message;
+    res.status(502).json({ error: typeof detail === 'string' ? detail : 'The test failed.' });
   }
 });
 
-// Get users for tenant
+// Get users for tenant (kept for compatibility; /api/users also lists the team)
 router.get('/users', async (req: AuthRequest, res) => {
   try {
     const tenantId = (req as any).tenantId;
@@ -228,31 +315,6 @@ router.get('/users', async (req: AuthRequest, res) => {
   }
 });
 
-// Get decrypted settings (internal use)
-export async function getTenantSettings(tenantId: string) {
-  const result = await pool.query('SELECT * FROM tenant_settings WHERE tenant_id = $1', [tenantId]);
-  const settings = result.rows[0];
-  if (settings) {
-    if (settings.whatsapp_api_key) {
-      try { settings.whatsapp_api_key = decrypt(settings.whatsapp_api_key); } catch (e) { /* keep as is */ }
-    }
-    if (settings.smtp_password) {
-      try { settings.smtp_password = decrypt(settings.smtp_password); } catch (e) { /* keep as is */ }
-    }
-    if (settings.ai_api_key) {
-      try { settings.ai_api_key = decrypt(settings.ai_api_key); } catch (e) { /* keep as is */ }
-    }
-    if (settings.whatsapp_access_token) {
-      try { settings.whatsapp_access_token = decrypt(settings.whatsapp_access_token); } catch (e) { /* keep as is */ }
-    }
-    if (settings.sms_api_key) {
-      try { settings.sms_api_key = decrypt(settings.sms_api_key); } catch (e) { /* keep as is */ }
-    }
-    if (settings.sms_api_secret) {
-      try { settings.sms_api_secret = decrypt(settings.sms_api_secret); } catch (e) { /* keep as is */ }
-    }
-  }
-  return settings;
-}
+export { getTenantSettings };
 
 export default router;

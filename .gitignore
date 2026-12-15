@@ -26,3 +26,5 @@ Thumbs.db
 # Database
 *.sql.gz
 *.dump
+.vercel
+.env*
