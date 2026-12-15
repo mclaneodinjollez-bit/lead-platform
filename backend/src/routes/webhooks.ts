@@ -36,8 +36,9 @@ router.post('/whatsapp/:tenantId?', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Tenant not identified' });
     }
 
-    // Process asynchronously
-    handleIncomingMessage(resolvedTenantId, payload).catch(err => {
+    // Process before we answer. On Vercel the function stops when the response is sent,
+    // so background work started here would be lost. Meta waits a few seconds for this.
+    await handleIncomingMessage(resolvedTenantId, payload).catch(err => {
       console.error('Webhook processing error:', err);
     });
 

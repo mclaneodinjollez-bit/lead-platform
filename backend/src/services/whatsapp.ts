@@ -289,6 +289,15 @@ async function processOneMessage(tenantId: string, msg: any): Promise<void> {
       // Skip if no text
       if (!messageText && !msg.message?.imageMessage && !msg.message?.documentMessage) return;
 
+      // Meta sends the same webhook again when the answer is slow. Do not answer twice.
+      if (messageId) {
+        const seen = await pool.query(
+          'SELECT 1 FROM messages WHERE tenant_id = $1 AND whatsapp_message_id = $2 LIMIT 1',
+          [tenantId, messageId]
+        );
+        if (seen.rows.length > 0) return;
+      }
+
       // Find or create lead
       let leadRes = await pool.query('SELECT * FROM leads WHERE tenant_id = $1 AND phone = $2', [tenantId, phone]);
       let lead: any;
@@ -395,6 +404,8 @@ async function sendAutoReply(tenantId: string, phone: string, text: string) {
 // Process lead message with state machine + AI
 async function processLeadMessage(tenantId: string, lead: any, conv: any, text: string, settings: any, isFirstMessage = false) {
   const service = await getWhatsAppService(tenantId);
+  // Documents are queued here and sent after the reply, so they keep the right order.
+  let pendingDocs: (() => Promise<void>) | null = null;
 
   const lowerText = text.toLowerCase().trim();
 
@@ -436,7 +447,7 @@ async function processLeadMessage(tenantId: string, lead: any, conv: any, text: 
       newStatus = 'qualified';
 
       // Auto-send requirements
-      setTimeout(async () => {
+      pendingDocs = async () => {
         try {
           const reqRes = await pool.query(
             `SELECT * FROM requirements WHERE tenant_id = $1 AND is_active = true ORDER BY sort_order`,
@@ -476,7 +487,7 @@ async function processLeadMessage(tenantId: string, lead: any, conv: any, text: 
         } catch (e) {
           console.error('Auto-send requirements error:', e);
         }
-      }, 1000);
+      };
     } else {
       // All info collected - use AI
       reply = await getAIResponse(tenantId, lead, text, settings);
@@ -503,6 +514,11 @@ async function processLeadMessage(tenantId: string, lead: any, conv: any, text: 
        VALUES ($1, $2, 'bot_reply', $3)`,
       [tenantId, lead.id, reply.substring(0, 200)]
     );
+  }
+
+  if (pendingDocs) {
+    await pendingDocs();
+    pendingDocs = null;
   }
 }
 
