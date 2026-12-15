@@ -554,6 +554,8 @@ async function getAIResponse(tenantId: string, lead: any, userMessage: string, s
   }
 
   try {
+    // Use a short timeout so the bot doesn't wait forever if the AI service is slow.
+    const timeout = setTimeout(() => {}, 8000);
     const OpenAI = (await import('openai')).default;
     const client = new OpenAI({
       apiKey: settings.ai_api_key,
@@ -566,7 +568,8 @@ Be helpful, professional, and concise.`;
 
     const context = `Lead info: Name: ${lead.full_name || 'Unknown'}, Email: ${lead.email || 'Not provided'}, Location: ${lead.location || 'Not provided'}, Product interest: ${lead.product_interest || 'Not specified'}`;
 
-    const completion = await client.chat.completions.create({
+    // Race the AI call against the timeout.
+    const completionPromise = client.chat.completions.create({
       model: settings.ai_model || 'gpt-4o-mini',
       messages: [
         { role: 'system', content: `${systemPrompt}\n\n${context}` },
@@ -575,8 +578,10 @@ Be helpful, professional, and concise.`;
       temperature: parseFloat(settings.ai_temperature || '0.7'),
       max_tokens: parseInt(settings.ai_max_tokens || '500'),
     });
+    const result = await Promise.race([completionPromise, new Promise((_, reject) => setTimeout(reject, 8000))]);
+    clearTimeout(timeout);
 
-    return completion.choices[0]?.message?.content || "I'm sorry, I couldn't process that. Let me connect you with a team member.";
+    return result.choices[0]?.message?.content || "I'm sorry, I couldn't process that. Let me connect you with a team member.";
   } catch (err: any) {
     console.error('AI response error:', err.message);
     return "Thank you for your message! I've noted your question and a team member will respond shortly.";
