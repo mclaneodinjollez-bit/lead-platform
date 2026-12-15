@@ -130,31 +130,43 @@ export interface PlatformFreeConfig {
 
 // Server-level free provider used when a workspace has no key of its own.
 // Preference order: AI_FREE_PROVIDER env, then Groq, OpenRouter, Gemini.
-export function platformFreeConfig(env: PlatformAiEnv): PlatformFreeConfig | null {
-  const candidates: Record<string, { apiKey: string; presetId: string } | null> = {
+export function platformFreeCandidates(env: PlatformAiEnv): PlatformFreeConfig[] {
+  const byId: Record<string, { apiKey: string; presetId: string } | null> = {
     groq: env.groqApiKey ? { apiKey: env.groqApiKey, presetId: 'groq' } : null,
     openrouter: env.openRouterApiKey ? { apiKey: env.openRouterApiKey, presetId: 'openrouter' } : null,
     gemini: env.geminiApiKey ? { apiKey: env.geminiApiKey, presetId: 'gemini' } : null,
   };
   const preferred = String(env.preferred || '').trim().toLowerCase();
-  const order = preferred && candidates[preferred]
-    ? [preferred, ...Object.keys(candidates).filter((k) => k !== preferred)]
-    : Object.keys(candidates);
+  const order = preferred && byId[preferred]
+    ? [preferred, ...Object.keys(byId).filter((k) => k !== preferred)]
+    : Object.keys(byId);
 
+  const out: PlatformFreeConfig[] = [];
   for (const key of order) {
-    const candidate = candidates[key];
+    const candidate = byId[key];
     if (!candidate) continue;
     const preset = presetById(candidate.presetId);
     if (!preset) continue;
-    return {
+    out.push({
       provider: preset.id,
       apiKey: candidate.apiKey,
       baseUrl: preset.baseUrl,
       model: (env.modelOverride || '').trim() || preset.defaultModel,
-    };
+    });
   }
-  return null;
+  return out;
 }
+
+export function platformFreeConfig(env: PlatformAiEnv): PlatformFreeConfig | null {
+  return platformFreeCandidates(env)[0] || null;
+}
+
+// Alternate models on the same provider/key, tried when the primary model is
+// rate-limited or unavailable (e.g. Groq daily free cap).
+export const PROVIDER_ALT_MODELS: Record<string, string[]> = {
+  groq: ['openai/gpt-oss-20b'],
+  gemini: ['gemini-3.5-flash-lite'],
+};
 
 export function anyPlatformFreeKey(env: PlatformAiEnv): boolean {
   return Boolean(env.groqApiKey || env.openRouterApiKey || env.geminiApiKey);

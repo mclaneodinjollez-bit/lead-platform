@@ -97,6 +97,44 @@ function editorFromAgent(agent: Agent) {
   };
 }
 
+function SectionHeader({
+  title,
+  subtitle,
+  summary,
+  open,
+  onToggle,
+}: {
+  title: string;
+  subtitle?: string;
+  summary?: { text: string; active: boolean };
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex w-full items-center gap-3 text-left"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-base font-bold tracking-tight text-gray-900">{title}</span>
+        {subtitle && <span className="mt-0.5 block break-words text-xs leading-relaxed text-gray-500">{subtitle}</span>}
+      </span>
+      {summary && (
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+            summary.active ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-gray-100 text-gray-600'
+          }`}
+        >
+          {summary.text}
+        </span>
+      )}
+      <ChevronDown size={18} className={`shrink-0 text-gray-400 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+    </button>
+  );
+}
+
 export default function Assistant() {
   const { user } = useAuth();
   const canEdit = user?.role === 'admin' || user?.role === 'super_admin' || user?.role === 'sales_manager';
@@ -111,6 +149,17 @@ export default function Assistant() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [showPresets, setShowPresets] = useState(false);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    editor: true,
+    questions: true,
+    provider: false,
+    safeguards: false,
+    test: false,
+  });
+  const toggleSection = (id: string) =>
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  const [providerTesting, setProviderTesting] = useState(false);
+  const [providerTestResult, setProviderTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [provider, setProvider] = useState({ ai_provider: 'openai', ai_api_url: '', ai_api_key: '', ai_model: '' });
   const [providerKeyMasked, setProviderKeyMasked] = useState(false);
@@ -280,6 +329,31 @@ export default function Assistant() {
       ai_api_url: preset?.baseUrl ? preset.baseUrl : prev.ai_api_url,
       ai_model: preset?.defaultModel ? preset.defaultModel : prev.ai_model,
     }));
+  };
+
+  const testProviderConnection = async () => {
+    if (providerTesting) return;
+    setProviderTesting(true);
+    setProviderTestResult(null);
+    try {
+      const res = await api.post('/settings/ai/test-provider', {
+        provider: provider.ai_provider,
+        apiKey: provider.ai_api_key || undefined,
+        baseUrl: provider.ai_api_url || undefined,
+        model: provider.ai_model || undefined,
+      });
+      setProviderTestResult({
+        ok: true,
+        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}”.`,
+      });
+    } catch (err: any) {
+      setProviderTestResult({
+        ok: false,
+        text: err.response?.data?.error || 'Connection test failed. Check the key, URL and model.',
+      });
+    } finally {
+      setProviderTesting(false);
+    }
   };
 
   const saveProvider = async (e: React.FormEvent) => {
@@ -539,11 +613,15 @@ export default function Assistant() {
         {/* Agent editor */}
         {selected && (
           <form onSubmit={saveAgent} className={cardClass}>
-            <div className="flex items-center gap-2">
-              <Bot size={18} className="shrink-0 text-emerald-600" />
-              <h2 className="text-base font-semibold text-gray-900">Configure “{selected.name}”</h2>
-            </div>
-
+            <SectionHeader
+              title={`Configure “${selected.name}”`}
+              subtitle="Personality, knowledge inputs, model tuning and behaviour for this agent."
+              summary={{ text: selected.is_active ? 'Live' : 'Draft', active: Boolean(selected.is_active) }}
+              open={Boolean(openSections.editor)}
+              onToggle={() => toggleSection('editor')}
+            />
+            {openSections.editor && (
+              <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="agent-name" className={labelClass}>Agent name</label>
@@ -651,11 +729,25 @@ export default function Assistant() {
                 {busy === 'save-agent' ? 'Saving...' : selected.is_active ? 'Save agent (live)' : 'Save agent'}
               </button>
             )}
+              </>
+            )}
           </form>
         )}
 
         {/* Lead questions + automation rules (tenant-wide) */}
         <form onSubmit={saveBotCustomization} className="space-y-5">
+          <SectionHeader
+            title="Lead questions & automation rules"
+            subtitle="Which details the assistant collects, in which order — plus instant keyword replies. Tap to open and configure."
+            summary={{
+              text: `${collectFields.filter((f: any) => f.enabled !== false).length} questions · ${botRules.filter((r: any) => r.enabled !== false).length} rules`,
+              active: collectFields.some((f: any) => f.enabled !== false),
+            }}
+            open={Boolean(openSections.questions)}
+            onToggle={() => toggleSection('questions')}
+          />
+          {openSections.questions && (
+            <>
           <section className={cardClass} aria-label="Questions the assistant asks">
             <div>
               <h2 className="text-base font-semibold text-gray-900">Questions the assistant asks</h2>
@@ -793,14 +885,30 @@ export default function Assistant() {
               </div>
             )}
           </section>
+            </>
+          )}
         </form>
 
         {/* Provider connection */}
         <form onSubmit={saveProvider} className={cardClass}>
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={18} className="shrink-0 text-emerald-600" />
-            <h2 className="text-base font-semibold text-gray-900">AI provider connection</h2>
-          </div>
+          <SectionHeader
+            title="AI provider connection"
+            subtitle="Connect an AI brain — free hosted tiers or local models. Tap to open and configure; if a model runs out, Halo automatically switches to the next one with the same conversation."
+            summary={{
+              text: providerKeyMasked
+                ? `${selectedPreset?.label || 'Provider'} · Key saved`
+                : platformFreeAvailable
+                  ? 'Free AI active'
+                  : provider.ai_provider === 'ollama' || provider.ai_provider === 'lmstudio'
+                    ? 'Local · no key needed'
+                    : 'Not connected',
+              active: Boolean(providerKeyMasked || platformFreeAvailable || provider.ai_provider === 'ollama' || provider.ai_provider === 'lmstudio'),
+            }}
+            open={Boolean(openSections.provider)}
+            onToggle={() => toggleSection('provider')}
+          />
+          {openSections.provider && (
+            <>
           <p className="-mt-2 text-sm text-gray-500">
             Connects every agent to its AI brain. Free hosted tiers (Groq, OpenRouter, Gemini) and local runtimes
             (Ollama, LM Studio) work with no paid key — or bring your own OpenAI/Dify key.
@@ -871,16 +979,52 @@ export default function Assistant() {
             </div>
           </div>
           {canEdit && (
-            <button type="submit" disabled={Boolean(busy)} className={secondaryButton}>
-              <Save size={15} className="shrink-0" />
-              {busy === 'provider' ? 'Saving...' : 'Save provider'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="submit" disabled={Boolean(busy)} className={primaryButton}>
+                <Save size={15} className="shrink-0" />
+                {busy === 'provider' ? 'Saving...' : 'Save provider'}
+              </button>
+              <button
+                type="button"
+                onClick={testProviderConnection}
+                disabled={providerTesting || Boolean(busy)}
+                className={secondaryButton}
+              >
+                <ShieldCheck size={15} className="shrink-0 text-emerald-600" />
+                {providerTesting ? 'Testing...' : 'Test connection'}
+              </button>
+            </div>
+          )}
+          {providerTestResult && (
+            <p
+              role={providerTestResult.ok ? 'status' : 'alert'}
+              className={`flex items-start gap-1.5 rounded-xl p-3 text-sm ${
+                providerTestResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'
+              }`}
+            >
+              {providerTestResult.ok ? (
+                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+              ) : (
+                <XCircle size={15} className="mt-0.5 shrink-0" />
+              )}
+              <span className="min-w-0 break-words">{providerTestResult.text}</span>
+            </p>
+          )}
+            </>
           )}
         </form>
 
         {/* Safeguards */}
         <form onSubmit={saveOptout} className={cardClass}>
-          <h2 className="text-base font-semibold text-gray-900">Conversation safeguards</h2>
+          <SectionHeader
+            title="Conversation safeguards"
+            subtitle="Opt-out words that stop automated messages."
+            summary={{ text: optoutText.trim() ? 'Set' : 'Not set', active: Boolean(optoutText.trim()) }}
+            open={Boolean(openSections.safeguards)}
+            onToggle={() => toggleSection('safeguards')}
+          />
+          {openSections.safeguards && (
+            <>
           <div>
             <label htmlFor="optout-keywords" className={labelClass}>Opt-out keywords</label>
             <input id="optout-keywords" value={optoutText} disabled={!canEdit} onChange={(e) => setOptoutText(e.target.value)} className={inputClass} placeholder="stop, unsubscribe, remove me" />
@@ -894,16 +1038,21 @@ export default function Assistant() {
               {busy === 'optout' ? 'Saving...' : 'Save safeguards'}
             </button>
           )}
+            </>
+          )}
         </form>
 
         {/* Test chat */}
         <section className={`${cardClass} space-y-3`} aria-label="Test your assistant">
-          <div>
-            <h2 className="text-base font-semibold text-gray-900">Test your live assistant</h2>
-            <p className="mt-0.5 text-sm text-gray-500">
-              Try a conversation with the currently live agent. Nothing is sent to WhatsApp and no lead is created.
-            </p>
-          </div>
+          <SectionHeader
+            title="Test your live assistant"
+            subtitle="Try a conversation with the currently live agent. Nothing is sent to WhatsApp and no lead is created."
+            summary={{ text: testMessages.length ? `${testMessages.length} messages` : 'Try it', active: testMessages.length > 0 }}
+            open={Boolean(openSections.test)}
+            onToggle={() => toggleSection('test')}
+          />
+          {openSections.test && (
+            <>
           {testMessages.length > 0 && (
             <div className="max-h-80 space-y-2 overflow-y-auto rounded-lg bg-gray-50 p-3">
               {testMessages.map((msg, i) => (
@@ -929,6 +1078,8 @@ export default function Assistant() {
               <Send size={15} className="shrink-0" /> {testBusy ? 'Thinking...' : 'Send'}
             </button>
           </form>
+            </>
+          )}
         </section>
       </div>
     </div>

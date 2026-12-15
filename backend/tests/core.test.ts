@@ -28,7 +28,7 @@ import {
   buildAssistantInstructions,
   DEFAULT_COLLECT_FIELDS,
 } from '../src/utils/bot-config';
-import { parseExtractionJson, effectiveAiConfig } from '../src/services/ai';
+import { parseExtractionJson, effectiveAiConfig, aiProviderChain } from '../src/services/ai';
 import { platformFreeConfig, defaultModelForProvider, presetById } from '../src/config/ai-providers';
 import { validateFirebaseClaims } from '../src/services/firebase-auth';
 import { PLANS, planById, subscriptionBlockReason, PAID_PLAN_IDS } from '../src/services/subscription';
@@ -550,4 +550,42 @@ test('free and local AI provider resolution follows tenant then platform fallbac
   assert.equal(defaultModelForProvider('unknown-provider', ''), 'gpt-4o-mini');
   assert.equal(presetById('ollama')?.local, true);
   assert.equal(presetById('groq')?.free, true);
+});
+
+test('AI fallback chain switches providers and models in order without losing candidates', () => {
+  // Tenant Groq key: primary, its alternate model, then OpenRouter free.
+  const tenantChain = aiProviderChain(
+    { ai_provider: 'groq', ai_api_key: 'own-groq-key' },
+    { openRouterApiKey: 'or-key' }
+  );
+  assert.deepEqual(
+    tenantChain.map((c) => `${c.provider}/${c.model}`),
+    ['groq/qwen/qwen3.8-27b', 'groq/openai/gpt-oss-20b', 'openrouter/openrouter/free']
+  );
+  assert.equal(tenantChain[0].apiKey, 'own-groq-key');
+  assert.equal(tenantChain[2].apiKey, 'or-key');
+
+  // No tenant key: platform order honours the preferred provider first.
+  const platformChain = aiProviderChain({}, { groqApiKey: 'g', geminiApiKey: 'gem', preferred: 'gemini' });
+  assert.deepEqual(
+    platformChain.map((c) => c.provider),
+    ['gemini', 'gemini', 'groq', 'groq']
+  );
+  assert.equal(platformChain[0].model, 'gemini-3.8-flash');
+  assert.equal(platformChain[1].model, 'gemini-3.5-flash-lite');
+  assert.equal(platformChain[2].model, 'qwen/qwen3.8-27b');
+  assert.equal(platformChain[3].model, 'openai/gpt-oss-20b');
+
+  // Duplicate provider+model from tenant and platform collapses to one entry.
+  const deduped = aiProviderChain(
+    { ai_provider: 'groq', ai_api_key: 'own-key' },
+    { groqApiKey: 'platform-key' }
+  );
+  assert.equal(deduped.filter((c) => c.model === 'qwen/qwen3.8-27b').length, 1);
+  assert.equal(deduped[0].apiKey, 'own-key');
+
+  // Local Ollama stays first and keyless when configured.
+  const local = aiProviderChain({ ai_provider: 'ollama' }, { groqApiKey: 'g' });
+  assert.equal(local[0].provider, 'ollama');
+  assert.equal(local[0].model, 'qwen3:8b');
 });

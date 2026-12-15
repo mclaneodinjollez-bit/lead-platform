@@ -16,7 +16,7 @@ import {
   SECRET_FIELDS,
 } from '../services/tenant-settings';
 import { normalizeFollowUpRules } from '../services/followup';
-import { getAIResponse } from '../services/ai';
+import { getAIResponse, testAiProvider } from '../services/ai';
 import { AI_PROVIDER_PRESETS, anyPlatformFreeKey } from '../config/ai-providers';
 import { normalizeBotRules, normalizeCollectFields, normalizeHandoffKeywords } from '../utils/bot-config';
 import { parseBody } from '../utils/validation';
@@ -315,6 +315,38 @@ router.post('/ai/test', requireRole('admin', 'sales_manager'), async (req: AuthR
     return res.json({ reply });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'The test chat failed.' });
+  }
+});
+
+const aiTestProviderSchema = z.object({
+  provider: z.string().trim().max(30).optional(),
+  apiKey: z.string().max(4000).optional(),
+  baseUrl: z.string().trim().max(2048).optional(),
+  model: z.string().trim().max(200).optional(),
+});
+
+// Verify a provider/key from the form (or the saved/platform fallback chain)
+// without saving anything.
+router.post('/ai/test-provider', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(aiTestProviderSchema, req.body || {});
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  try {
+    const tenantId = (req as any).tenantId;
+    const settings = (await getTenantSettings(tenantId)) || {};
+    const result = await testAiProvider(parsed.data, settings);
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'settings.ai_provider_tested',
+      entityType: 'tenant_settings',
+      entityId: tenantId,
+      details: { provider: result.provider, model: result.model },
+    });
+    return res.json({ ok: true, ...result });
+  } catch (err: any) {
+    const detail =
+      err?.response?.data?.error?.message || err?.response?.data?.error || err?.message || 'The provider test failed.';
+    return res.status(502).json({ error: typeof detail === 'string' ? detail.slice(0, 400) : 'The provider test failed.' });
   }
 });
 

@@ -4,8 +4,9 @@ import config from '../config';
 import { buildAssistantInstructions, type CollectFieldDef } from '../utils/bot-config';
 import {
   defaultModelForProvider,
-  platformFreeConfig,
+  platformFreeCandidates,
   presetById,
+  PROVIDER_ALT_MODELS,
   type PlatformAiEnv,
 } from '../config/ai-providers';
 
@@ -188,96 +189,205 @@ function platformEnvFromConfig(): PlatformAiEnv {
   };
 }
 
-// Resolve which AI endpoint to call: the workspace's own settings first
-// (including keyless local Ollama/LM Studio), then the platform-level FREE
-// provider from server env keys, so a workspace without any key can still chat.
-export function effectiveAiConfig(settings: any, platformEnv: PlatformAiEnv = platformEnvFromConfig()): EffectiveAiConfig | null {
+// Resolve the ordered fallback chain: the workspace's own settings first
+// (including keyless local Ollama/LM Studio), alternate models on the same
+// provider, then platform-level FREE providers from server env keys. Every
+// candidate receives the same built context/history, so switching models
+// mid-conversation never loses the thread.
+export function aiProviderChain(settings: any, platformEnv: PlatformAiEnv = platformEnvFromConfig()): EffectiveAiConfig[] {
   const provider = String(settings?.ai_provider || 'openai');
   const tenantKey = String(settings?.ai_api_key || '').trim();
   const tenantBaseUrl = String(settings?.ai_api_url || '').trim();
   const tenantModel = String(settings?.ai_model || '').trim();
 
-  if (provider === 'dify') {
-    if (!tenantKey) return null;
-    return { provider, apiKey: tenantKey, baseUrl: tenantBaseUrl, model: tenantModel };
-  }
+  const chain: EffectiveAiConfig[] = [];
+  const seen = new Set<string>();
+  const push = (cfg: EffectiveAiConfig) => {
+    const key = `${cfg.provider}|${cfg.baseUrl}|${cfg.model}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    chain.push(cfg);
+  };
+  const pushWithAlts = (cfg: EffectiveAiConfig) => {
+    push(cfg);
+    for (const alt of PROVIDER_ALT_MODELS[cfg.provider] || []) {
+      if (alt !== cfg.model) push({ ...cfg, model: alt });
+    }
+  };
 
-  if (tenantKey || provider === 'ollama' || provider === 'lmstudio') {
+  if (provider === 'dify') {
+    if (tenantKey) push({ provider, apiKey: tenantKey, baseUrl: tenantBaseUrl, model: tenantModel });
+  } else if (tenantKey || provider === 'ollama' || provider === 'lmstudio') {
     const preset = presetById(provider);
-    return {
+    pushWithAlts({
       provider,
       apiKey: tenantKey || 'ollama',
       baseUrl: tenantBaseUrl || preset?.baseUrl || '',
       model: tenantModel || defaultModelForProvider(provider, tenantBaseUrl),
-    };
+    });
   }
 
-  const free = platformFreeConfig(platformEnv);
-  if (!free) return null;
-  return {
-    provider: free.provider,
-    apiKey: free.apiKey,
-    baseUrl: free.baseUrl,
-    // A tenant model only makes sense on the matching free provider; on any
-    // other free endpoint their saved OpenAI model name would not exist.
-    model: provider === free.provider && tenantModel ? tenantModel : free.model,
-  };
+  for (const free of platformFreeCandidates(platformEnv)) {
+    pushWithAlts({
+      provider: free.provider,
+      apiKey: free.apiKey,
+      baseUrl: free.baseUrl,
+      model: provider === free.provider && tenantModel ? tenantModel : free.model,
+    });
+  }
+
+  return chain;
+}
+
+// Primary candidate only (kept for callers that need a yes/no AI check).
+export function effectiveAiConfig(settings: any, platformEnv: PlatformAiEnv = platformEnvFromConfig()): EffectiveAiConfig | null {
+  return aiProviderChain(settings, platformEnv)[0] || null;
 }
 
 // Ask the configured AI provider. Recent conversation history and approved
 // business/requirement information are included so replies keep context.
 export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   const { settings } = opts;
-  const effective = effectiveAiConfig(settings);
-  if (!effective) {
+  const chain = aiProviderChain(settings);
+  if (chain.length === 0) {
     return 'Thank you for your message! A member of our team will get back to you shortly.';
   }
 
   const fallback = "Thank you for your message! I've noted your question and a team member will respond shortly.";
 
+  let context: string;
+  let history: { role: 'user' | 'assistant'; content: string }[];
   try {
-    const { context, history } = await buildLeadContext(opts);
-    if (effective.provider === 'dify') {
-      const answer = await askDify(opts, context, history);
-      return answer || fallback;
-    }
-
-    const systemPrompt = settings.ai_system_prompt || DEFAULT_SYSTEM_PROMPT;
-    const extras = [
-      context,
-      opts.extraInstruction || '',
-      'Use the conversation history above so you remember what the lead already told you. Do not repeat questions they already answered.',
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-
-    const OpenAI = (await import('openai')).default;
-    const client = new OpenAI({
-      apiKey: effective.apiKey,
-      baseURL: effective.baseUrl || undefined,
-      timeout: 15000,
-      maxRetries: 0,
-    });
-
-    const temperature = Number.parseFloat(String(settings.ai_temperature ?? '0.7'));
-    const maxTokens = Number.parseInt(String(settings.ai_max_tokens ?? '500'), 10);
-
-    const result = await client.chat.completions.create({
-      model: effective.model,
-      messages: [
-        { role: 'system', content: `${systemPrompt}\n\n${extras}` },
-        ...history.map((m) => ({ role: m.role, content: m.content })),
-      ],
-      temperature: Number.isFinite(temperature) ? Math.min(Math.max(temperature, 0), 2) : 0.7,
-      max_tokens: Number.isFinite(maxTokens) ? Math.min(Math.max(maxTokens, 50), 2000) : 500,
-    });
-
-    const content = result.choices?.[0]?.message?.content;
-    return content && content.trim() ? content.trim() : fallback;
+    ({ context, history } = await buildLeadContext(opts));
   } catch (err: any) {
-    console.error('AI response error:', err?.response?.data?.message || err?.message || err);
+    console.error('AI context error:', err?.message || err);
     return fallback;
   }
+
+  const systemPrompt = settings.ai_system_prompt || DEFAULT_SYSTEM_PROMPT;
+  const extras = [
+    context,
+    opts.extraInstruction || '',
+    'Use the conversation history above so you remember what the lead already told you. Do not repeat questions they already answered.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const temperature = Number.parseFloat(String(settings.ai_temperature ?? '0.7'));
+  const maxTokens = Number.parseInt(String(settings.ai_max_tokens ?? '500'), 10);
+  const safeTemperature = Number.isFinite(temperature) ? Math.min(Math.max(temperature, 0), 2) : 0.7;
+  const safeMaxTokens = Number.isFinite(maxTokens) ? Math.min(Math.max(maxTokens, 50), 2000) : 500;
+
+  const OpenAI = (await import('openai')).default;
+  let lastError: any = null;
+
+  // Try each candidate in order with the SAME context/history, so a quota or
+  // outage on one model transparently continues the same conversation on the next.
+  for (const candidate of chain) {
+    try {
+      if (candidate.provider === 'dify') {
+        const answer = await askDify(opts, context, history);
+        if (answer && answer.trim()) return answer.trim();
+        lastError = new Error('Dify returned an empty answer');
+        continue;
+      }
+
+      const client = new OpenAI({
+        apiKey: candidate.apiKey,
+        baseURL: candidate.baseUrl || undefined,
+        timeout: 12000,
+        maxRetries: 0,
+      });
+      const result = await client.chat.completions.create({
+        model: candidate.model,
+        messages: [
+          { role: 'system', content: `${systemPrompt}\n\n${extras}` },
+          ...history.map((m) => ({ role: m.role, content: m.content })),
+        ],
+        temperature: safeTemperature,
+        max_tokens: safeMaxTokens,
+      });
+      const content = result.choices?.[0]?.message?.content;
+      if (content && content.trim()) {
+        if (candidate !== chain[0]) {
+          console.log(`AI fallback answered via ${candidate.provider}/${candidate.model}`);
+        }
+        return content.trim();
+      }
+      lastError = new Error('Empty response');
+    } catch (err: any) {
+      lastError = err;
+      console.error(
+        `AI attempt failed (${candidate.provider}/${candidate.model}):`,
+        err?.response?.data?.message || err?.message || err
+      );
+    }
+  }
+
+  console.error('All AI providers in the chain failed:', lastError?.response?.data?.message || lastError?.message || lastError);
+  return fallback;
+}
+
+// Verify one AI provider/key combination with a tiny chat request.
+// Used by the Assistant studio "Test connection" button; nothing is saved.
+export async function testAiProvider(
+  input: { provider?: string; apiKey?: string; baseUrl?: string; model?: string },
+  settings: any
+): Promise<{ provider: string; model: string; reply: string }> {
+  const inputKey = String(input.apiKey || '').trim();
+  const inputProvider = String(input.provider || '').trim();
+  const inputBaseUrl = String(input.baseUrl || '').trim();
+  const inputModel = String(input.model || '').trim();
+
+  let candidate: EffectiveAiConfig | null;
+  if (inputKey) {
+    const provider = inputProvider || String(settings?.ai_provider || 'openai');
+    candidate = {
+      provider,
+      apiKey: inputKey,
+      baseUrl: inputBaseUrl || presetById(provider)?.baseUrl || String(settings?.ai_api_url || ''),
+      model: inputModel || defaultModelForProvider(provider, inputBaseUrl),
+    };
+  } else {
+    const saved = effectiveAiConfig(settings);
+    if (saved && inputProvider && inputProvider !== saved.provider && inputProvider !== 'ollama' && inputProvider !== 'lmstudio') {
+      throw new Error('Enter the API key to test this provider, or save the provider first and test again.');
+    }
+    candidate = saved
+      ? {
+          ...saved,
+          baseUrl: inputBaseUrl || saved.baseUrl,
+          model: inputModel || saved.model,
+        }
+      : null;
+  }
+
+  if (!candidate) {
+    throw new Error('No AI provider is configured. Add your own key above, or set a free server key (GROQ_API_KEY / OPENROUTER_API_KEY / GEMINI_API_KEY) in the environment.');
+  }
+  if (candidate.provider === 'dify') {
+    throw new Error('Dify connections are tested with the Test chat below (it needs your saved Dify app settings).');
+  }
+
+  const OpenAI = (await import('openai')).default;
+  const client = new OpenAI({
+    apiKey: candidate.apiKey,
+    baseURL: candidate.baseUrl || undefined,
+    timeout: 15000,
+    maxRetries: 0,
+  });
+  const result = await client.chat.completions.create({
+    model: candidate.model,
+    messages: [
+      { role: 'system', content: 'You are a connection test.' },
+      { role: 'user', content: 'Reply with exactly: OK' },
+    ],
+    temperature: 0,
+    max_tokens: 20,
+  });
+  const content = String(result.choices?.[0]?.message?.content || '').trim();
+  if (!content) throw new Error(`${candidate.provider} returned an empty reply. Check the model name.`);
+  return { provider: candidate.provider, model: candidate.model, reply: content.slice(0, 120) };
 }
 
 // Tolerant JSON-object parser for model output (handles code fences and prose).
