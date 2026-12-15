@@ -319,6 +319,103 @@ router.post('/reset-password', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Team invitations: preview + accept (invitee sets their own password)
+// ---------------------------------------------------------------------------
+router.get('/invite-info', async (req, res) => {
+  try {
+    const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    if (!token) return res.status(400).json({ error: 'Missing invitation token.' });
+    const result = await pool.query(
+      `SELECT i.email, i.role, i.expires_at, i.accepted_at, t.name AS tenant_name
+       FROM team_invitations i JOIN tenants t ON t.id = i.tenant_id
+       WHERE i.token_hash = $1`,
+      [sha256Hex(token)]
+    );
+    const inv = result.rows[0];
+    if (!inv || inv.accepted_at || new Date(inv.expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ error: 'This invitation link is invalid or has expired. Ask your administrator for a new one.' });
+    }
+    res.json({ email: inv.email, role: inv.role, tenantName: inv.tenant_name, expiresAt: inv.expires_at });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+const acceptInviteSchema = z.object({
+  token: z.string().trim().min(10).max(200),
+  firstName: z.string().trim().min(1).max(100),
+  lastName: z.string().trim().min(1).max(100),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(200),
+});
+
+router.post('/accept-invite', async (req, res) => {
+  const parsed = parseBody(acceptInviteSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(
+      'SELECT * FROM team_invitations WHERE token_hash = $1 FOR UPDATE',
+      [sha256Hex(parsed.data.token)]
+    );
+    const inv = found.rows[0];
+    if (!inv || inv.accepted_at || new Date(inv.expires_at).getTime() < Date.now()) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This invitation link is invalid or has expired. Ask your administrator for a new one.' });
+    }
+
+    const existing = await client.query('SELECT id FROM users WHERE LOWER(email) = $1', [String(inv.email).toLowerCase()]);
+    if (existing.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'An account with this email already exists. Sign in instead, or ask your administrator to invite a different email.' });
+    }
+
+    const userRes = await client.query(
+      `INSERT INTO users (tenant_id, email, password_hash, first_name, last_name, role, auth_provider)
+       VALUES ($1, $2, $3, $4, $5, $6, 'invite')
+       RETURNING id, tenant_id, email, first_name, last_name, role`,
+      [inv.tenant_id, inv.email, hashPassword(parsed.data.password), parsed.data.firstName, parsed.data.lastName, inv.role]
+    );
+    const user = userRes.rows[0];
+    await client.query(
+      'UPDATE team_invitations SET accepted_at = NOW(), accepted_by = $1 WHERE id = $2',
+      [user.id, inv.id]
+    );
+    await client.query('COMMIT');
+
+    await auditLog({
+      tenantId: user.tenant_id,
+      userId: user.id,
+      action: 'user.invitation_accepted',
+      entityType: 'user',
+      entityId: user.id,
+      details: { email: user.email, role: user.role },
+    });
+
+    res.status(201).json({
+      token: signToken(user),
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name,
+        role: user.role,
+        tenantId: user.tenant_id,
+      },
+    });
+  } catch (err: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (err?.code === '23505') {
+      return res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+    }
+    console.error('Accept invite error:', err?.message || err);
+    res.status(500).json({ error: err.message || 'Could not accept the invitation.' });
+  } finally {
+    client.release();
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Google sign-in / sign-up (OAuth authorization code flow via popup)
 // Uses the same GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET as email sign-in,
 // with redirect URI: <BASE_URL>/api/auth/google/callback

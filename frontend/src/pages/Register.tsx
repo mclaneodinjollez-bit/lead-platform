@@ -3,7 +3,6 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import AuthShell from '../components/AuthShell';
 import GoogleButton from '../components/GoogleButton';
-import BotLogo from '../components/BotLogo';
 import api from '../api/client';
 import { CheckCircle2, Sparkles } from 'lucide-react';
 
@@ -39,16 +38,12 @@ export default function Register() {
 
   const update = (key: string, value: string) => setForm(prev => ({ ...prev, [key]: value }));
 
-  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20';
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
   const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
   return (
     <AuthShell>
-      <div className="mb-6 text-center lg:text-left">
-        <div className="mb-4 flex items-center justify-center gap-2.5 lg:hidden">
-          <BotLogo size={44} />
-          <span className="halo-display text-xl font-extrabold tracking-tight text-gray-900">Halo Halo</span>
-        </div>
+      <div className="mb-6 text-center">
         <h1 className="halo-display text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
           {needsSetup ? 'Create your Halo Halo' : 'Create your workspace'}
         </h1>
@@ -142,7 +137,7 @@ export default function Register() {
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-700 hover:to-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition-all hover:from-emerald-700 hover:to-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Sparkles size={15} className="shrink-0" />
           {loading ? 'Creating your workspace...' : needsSetup ? 'Create Owner Account' : 'Start Free Trial'}
@@ -160,8 +155,13 @@ export default function Register() {
         </ul>
       )}
 
+      <p className="mt-4 text-center text-sm text-gray-500">
+        Joining an existing team?{' '}
+        <Link to="/accept-invite" className="font-semibold text-emerald-600 hover:underline">Accept an invitation</Link>
+      </p>
+
       <p className="mt-6 text-center text-sm text-gray-500">
-        Already have an account? <Link to="/login" className="font-semibold text-indigo-600 hover:underline">Sign In</Link>
+        Already have an account? <Link to="/login" className="font-semibold text-emerald-600 hover:underline">Sign In</Link>
       </p>
     </AuthShell>
   );

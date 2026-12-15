@@ -1,103 +1,86 @@
 import type { ReactNode } from 'react';
 import BotLogo from './BotLogo';
-import { CheckCircle2, Mail, MessageCircle, MessageSquare, Phone, ShieldCheck, Sparkles } from 'lucide-react';
+import { GmailIcon, WhatsAppIcon } from './BrandIcons';
+import { MessageSquare } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
 }
 
-const channelChips = [
-  { icon: MessageCircle, label: 'WhatsApp', classes: 'bg-green-500 text-white', pos: 'left-[8%] top-[18%]', delay: '0s' },
-  { icon: Mail, label: 'Gmail', classes: 'bg-white text-red-600', pos: 'right-[10%] top-[26%]', delay: '0.8s' },
-  { icon: MessageSquare, label: 'SMS', classes: 'bg-sky-500 text-white', pos: 'left-[14%] bottom-[24%]', delay: '1.6s' },
-  { icon: Mail, label: 'Outlook', classes: 'bg-blue-600 text-white', pos: 'right-[16%] bottom-[32%]', delay: '2.2s' },
-  { icon: Phone, label: 'Calls', classes: 'bg-amber-400 text-amber-900', pos: 'right-[30%] top-[10%]', delay: '1.2s' },
+const chips = [
+  {
+    label: 'WhatsApp',
+    classes: 'left-[6%] top-[16%]',
+    delay: '0s',
+    circle: 'bg-[#25D366] text-white',
+    render: <WhatsAppIcon size={22} />,
+  },
+  {
+    label: 'Gmail',
+    classes: 'right-[7%] top-[22%]',
+    delay: '0.9s',
+    circle: 'bg-white text-[#EA4335] ring-1 ring-gray-100',
+    render: <GmailIcon size={20} />,
+  },
+  {
+    label: 'SMS',
+    classes: 'left-[10%] bottom-[18%]',
+    delay: '1.7s',
+    circle: 'bg-sky-500 text-white',
+    render: <MessageSquare size={20} />,
+  },
+  {
+    label: 'Email',
+    classes: 'right-[12%] bottom-[12%]',
+    delay: '2.4s',
+    circle: 'bg-emerald-700 text-white',
+    render: <span className="text-sm font-extrabold">@</span>,
+  },
 ];
 
-const points = [
-  'AI agent that chats like your best rep — on WhatsApp, email and SMS',
-  'Automatic lead qualification, requirements and follow-ups',
-  'Your knowledge, your tone, your rules — ready in minutes',
-];
-
-// Split-screen auth layout: premium wallpaper panel (channel icons, trust
-// psychology) beside a clean form card. Collapses to a compact hero on mobile.
+// Minimal, calm auth shell: soft emerald wash, brand header, one white card.
+// Floating channel chips (real WhatsApp/Gmail glyphs) add life on desktop
+// without cluttering the form.
 export default function AuthShell({ children }: Props) {
   return (
-    <div className="flex min-h-dvh w-full bg-white">
-      {/* Wallpaper / brand panel */}
-      <div className="relative hidden w-[46%] shrink-0 overflow-hidden bg-gradient-to-br from-violet-700 via-indigo-700 to-emerald-600 text-white lg:flex lg:flex-col lg:justify-between lg:p-10 xl:p-14">
-        <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
-        <div className="absolute -bottom-32 -right-16 h-96 w-96 rounded-full bg-emerald-300/20 blur-3xl" aria-hidden="true" />
-        <div className="absolute right-[22%] top-[38%] h-40 w-40 rounded-full border border-white/15" aria-hidden="true" />
-        <div className="absolute left-[30%] bottom-[14%] h-24 w-24 rounded-full border border-white/10" aria-hidden="true" />
+    <div
+      className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10"
+      style={{
+        background:
+          'radial-gradient(720px 460px at 12% -10%, rgba(52,211,153,0.28), transparent 60%), radial-gradient(640px 420px at 92% 105%, rgba(16,185,129,0.20), transparent 60%), linear-gradient(160deg, #ECFDF5 0%, #F2FBF7 45%, #FFFFFF 100%)',
+      }}
+    >
+      <div className="absolute -left-28 top-1/3 h-72 w-72 rounded-full bg-emerald-200/40 blur-3xl" aria-hidden="true" />
+      <div className="absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-teal-200/30 blur-3xl" aria-hidden="true" />
 
-        {channelChips.map((chip) => (
-          <div
-            key={chip.label}
-            className={`halo-float absolute flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold shadow-lg shadow-black/10 ${chip.classes} ${chip.pos}`}
-            style={{ animationDelay: chip.delay }}
-            aria-hidden="true"
-          >
-            <chip.icon size={15} />
-            {chip.label}
-          </div>
-        ))}
+      {chips.map((chip) => (
+        <div
+          key={chip.label}
+          className={`halo-float absolute hidden items-center gap-2.5 rounded-full bg-white/85 py-2 pl-2 pr-4 shadow-lg shadow-emerald-900/5 ring-1 ring-emerald-100 backdrop-blur lg:flex ${chip.classes}`}
+          style={{ animationDelay: chip.delay }}
+          aria-hidden="true"
+        >
+          <span className={`grid h-9 w-9 place-items-center rounded-full ${chip.circle}`}>{chip.render}</span>
+          <span className="text-xs font-bold text-emerald-950">{chip.label}</span>
+        </div>
+      ))}
 
-        <div className="relative flex items-center gap-3">
-          <BotLogo size={52} />
-          <div>
-            <p className="halo-display text-2xl font-extrabold tracking-tight">Halo Halo</p>
-            <p className="text-xs font-medium uppercase tracking-widest text-white/70">AI Lead Assistant</p>
-          </div>
+      <div className="relative w-full max-w-[430px]">
+        <div className="mb-6 text-center">
+          <BotLogo size={76} className="mx-auto drop-shadow-lg shadow-emerald-600/20" />
+          <h2 className="halo-display mt-4 text-[28px] font-extrabold tracking-tight text-emerald-950">
+            Halo <span className="text-emerald-600">Halo</span>
+          </h2>
+          <p className="mt-1 text-sm text-emerald-900/55">Every hello, handled beautifully.</p>
         </div>
 
-        <div className="relative max-w-md">
-          <p className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15">
-            <Sparkles size={22} />
-          </p>
-          <h1 className="halo-display text-4xl font-extrabold leading-tight tracking-tight xl:text-5xl">
-            Every hello, handled beautifully.
-          </h1>
-          <p className="mt-4 text-base leading-relaxed text-white/85">
-            Halo Halo greetings your leads on WhatsApp, email and SMS — answers questions, collects details and
-            follows up, so no buyer waits and no lead goes cold.
-          </p>
-          <ul className="mt-7 space-y-3">
-            {points.map((point) => (
-              <li key={point} className="flex items-start gap-2.5 text-sm text-white/90">
-                <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-300" />
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
+        <div className="rounded-[24px] border border-emerald-100/80 bg-white p-7 shadow-[0_24px_60px_-24px_rgba(4,120,87,0.35)] sm:p-8">
+          {children}
         </div>
 
-        <p className="relative flex items-center gap-2 text-xs text-white/70">
-          <ShieldCheck size={15} className="shrink-0" />
-          Encrypted credentials · Your data stays in your workspace · Cancel anytime
+        <p className="mt-5 text-center text-xs text-emerald-900/40">
+          Secure sign-in · Your workspace stays private · Cancel anytime
         </p>
-      </div>
-
-      {/* Form side */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="relative flex items-center gap-3 overflow-hidden bg-gradient-to-r from-violet-700 via-indigo-700 to-emerald-600 px-5 py-5 text-white lg:hidden">
-          <div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10 blur-xl" aria-hidden="true" />
-          <BotLogo size={44} className="relative shrink-0" />
-          <div className="relative min-w-0">
-            <p className="halo-display truncate text-xl font-extrabold tracking-tight">Halo Halo</p>
-            <p className="truncate text-xs text-white/80">Every hello, handled beautifully.</p>
-          </div>
-          <div className="relative ml-auto flex shrink-0 gap-1.5" aria-hidden="true">
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-green-500"><MessageCircle size={15} /></span>
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-red-600"><Mail size={15} /></span>
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-sky-500"><MessageSquare size={15} /></span>
-          </div>
-        </div>
-
-        <div className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-8 sm:px-8 sm:py-10">
-          <div className="w-full max-w-md">{children}</div>
-        </div>
       </div>
     </div>
   );

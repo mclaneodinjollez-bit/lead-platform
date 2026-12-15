@@ -100,7 +100,7 @@ export default function Layout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-gradient-to-r from-indigo-50 to-emerald-50 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-100'
+                    ? 'bg-gradient-to-r from-emerald-50 to-emerald-50 font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-100'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`
               }
@@ -115,7 +115,7 @@ export default function Layout() {
           <NavLink
             to="/subscription"
             onClick={() => setSidebarOpen(false)}
-            className="mb-3 block rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 p-3 text-white shadow-sm transition-opacity hover:opacity-95"
+            className="mb-3 block rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 p-3 text-white shadow-sm transition-opacity hover:opacity-95"
           >
             <span className="flex items-center gap-2 text-sm font-bold">
               <Crown size={16} className="shrink-0" /> Halo Halo Premium

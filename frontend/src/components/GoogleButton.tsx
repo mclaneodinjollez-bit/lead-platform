@@ -23,7 +23,7 @@ function GoogleIcon() {
 // Google OAuth keys configured (GET /api/auth/oauth-status).
 export default function GoogleButton({ mode, onError, onSuccess }: Props) {
   const { loginWithToken } = useAuth();
-  const [visible, setVisible] = useState(false);
+  const [configured, setConfigured] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -31,9 +31,11 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
     api
       .get('/auth/oauth-status')
       .then((res) => {
-        if (alive) setVisible(Boolean(res.data?.google));
+        if (alive) setConfigured(Boolean(res.data?.google));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (alive) setConfigured(false);
+      });
     return () => {
       alive = false;
     };
@@ -55,9 +57,17 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
     return () => window.removeEventListener('message', onMessage);
   }, [loginWithToken, onError, onSuccess]);
 
-  if (!visible) return null;
-
   const start = () => {
+    if (configured === false) {
+      onError?.(
+        'Google sign-in is not turned on yet. Use your email below — or ask the administrator to add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in the server environment settings.'
+      );
+      return;
+    }
+    if (configured === null) {
+      onError?.('Checking Google sign-in availability — try again in a moment.');
+      return;
+    }
     const popup = window.open(`/api/auth/google/start?mode=${mode}`, 'halo-google-auth', 'width=540,height=680');
     if (!popup) {
       onError?.('Your browser blocked the sign-in window. Allow pop-ups for this site and try again.');

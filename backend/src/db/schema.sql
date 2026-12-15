@@ -442,6 +442,21 @@ CREATE INDEX IF NOT EXISTS idx_bot_agents_tenant ON bot_agents(tenant_id, create
 CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_agents_one_active
     ON bot_agents(tenant_id) WHERE is_active;
 
+-- Team invitation links: an admin generates a link; the invitee sets their own password.
+CREATE TABLE IF NOT EXISTS team_invitations (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
+    email VARCHAR(255) NOT NULL,
+    role VARCHAR(30) NOT NULL DEFAULT 'sales_rep',
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    accepted_at TIMESTAMPTZ,
+    accepted_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_team_invitations_tenant ON team_invitations(tenant_id, created_at DESC);
+
 -- Allow SMS as a follow-up channel
 ALTER TABLE follow_ups DROP CONSTRAINT IF EXISTS follow_ups_channel_check;
 ALTER TABLE follow_ups ADD CONSTRAINT follow_ups_channel_check CHECK (channel IN ('whatsapp','email','sms','both'));

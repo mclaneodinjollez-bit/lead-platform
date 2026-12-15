@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Loader2,
   Mail,
-  MessageCircle,
   QrCode,
   Send,
   ShieldCheck,
@@ -17,6 +16,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { WhatsAppIcon } from './BrandIcons';
 
 // One field of a provider form, as described by the backend catalog.
 interface Field {
@@ -913,7 +913,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           {[
             {
               href: '#integration-whatsapp',
-              icon: MessageCircle,
+              icon: WhatsAppIcon,
               iconClasses: 'bg-green-500 text-white',
               label: 'WhatsApp',
               connected: whatsappConnected,
@@ -977,7 +977,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-green-50 text-green-600">
-                  <MessageCircle size={20} />
+                  <WhatsAppIcon size={22} className="text-[#25D366]" />
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-semibold text-gray-900 sm:text-lg">{whatsappChannel.label}</h2>

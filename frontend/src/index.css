@@ -7,7 +7,7 @@
   --color-foreground: #1e293b;
   --color-muted-foreground: #64748b;
   --color-border: #e2e8f0;
-  --color-accent: #1e40af;
+  --color-accent: #059669;
   --color-primary: #16a34a;
   --color-success: #10b981;
   --color-error: #ef4444;
@@ -19,8 +19,8 @@
   --bg-subtle: #f1f5f9;
   --fg: #1e293b;
   --muted: #64748b;
-  --accent: #1e40af;
-  --accent-soft: #3b82f6;
+  --accent: #059669;
+  --accent-soft: #10b981;
   --border: #e2e8f0;
   --card: #ffffff;
   --success: #10b981;

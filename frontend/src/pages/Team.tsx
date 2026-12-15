@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { UserPlus, Trash2, KeyRound, X, Shield, CheckCircle2, XCircle, Power } from 'lucide-react';
+import { UserPlus, Trash2, KeyRound, X, Shield, CheckCircle2, XCircle, Power, Link2, Copy } from 'lucide-react';
 
 const ROLE_LABELS: Record<string, string> = {
   super_admin: 'Super Admin',
@@ -52,6 +52,14 @@ export default function Team() {
   const [passwordError, setPasswordError] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
+  const [invitations, setInvitations] = useState<any[]>([]);
+  const [inviteLinkEmail, setInviteLinkEmail] = useState('');
+  const [inviteLinkRole, setInviteLinkRole] = useState(grantable[grantable.length - 1] || 'sales_rep');
+  const [generatedLink, setGeneratedLink] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [generatingLink, setGeneratingLink] = useState(false);
+  const [linkError, setLinkError] = useState('');
+
   const flash = (message: string) => {
     setNotice(message);
     setError('');
@@ -69,7 +77,59 @@ export default function Team() {
     }
   };
 
-  useEffect(() => { fetchMembers(); }, []);
+  const fetchInvitations = async () => {
+    try {
+      const res = await api.get('/users/invitations');
+      setInvitations(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // Invitation list is a nice-to-have next to the members table.
+    }
+  };
+
+  useEffect(() => { fetchMembers(); fetchInvitations(); }, []);
+
+  const generateInviteLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLinkError('');
+    setGeneratedLink('');
+    setGeneratingLink(true);
+    try {
+      const res = await api.post('/users/invite-link', {
+        email: inviteLinkEmail.trim(),
+        role: inviteLinkRole,
+      });
+      setGeneratedLink(String(res.data?.link || ''));
+      flash(`Invitation link created for ${inviteLinkEmail.trim()}. Copy it and share it with them.`);
+      setInviteLinkEmail('');
+      await fetchInvitations();
+    } catch (err: any) {
+      setLinkError(err.response?.data?.error || 'Could not create the invitation link.');
+    } finally {
+      setGeneratingLink(false);
+    }
+  };
+
+  const copyGeneratedLink = async () => {
+    if (!generatedLink) return;
+    try {
+      await navigator.clipboard.writeText(generatedLink);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1800);
+    } catch {
+      setLinkError('Could not copy automatically — select the link and copy it manually.');
+    }
+  };
+
+  const revokeInvitation = async (invitation: any) => {
+    if (!confirm(`Revoke the invitation for ${invitation.email}? The link will stop working.`)) return;
+    try {
+      await api.delete(`/users/invitations/${invitation.id}`);
+      flash(`Invitation for ${invitation.email} revoked.`);
+      await fetchInvitations();
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Could not revoke the invitation.');
+    }
+  };
 
   const openInvite = () => {
     setInvite({
@@ -219,6 +279,86 @@ export default function Team() {
             <span className="min-w-0 break-words">{error}</span>
           </span>
           <button type="button" onClick={() => setError('')} className="shrink-0 text-xs font-medium underline">Dismiss</button>
+        </div>
+      )}
+
+      {canInvite && (
+        <div className="mb-5 space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 shadow-sm sm:p-5">
+          <div className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-emerald-700 shadow-sm">
+              <Link2 size={18} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-gray-900">Invitation links</h2>
+              <p className="mt-0.5 break-words text-sm text-gray-500">
+                Generate a secure link and share it with your new team member. They open it, set their own password,
+                and land straight in this workspace. Links expire after 7 days.
+              </p>
+            </div>
+          </div>
+
+          {linkError && (
+            <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{linkError}</div>
+          )}
+
+          <form onSubmit={generateInviteLink} className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="email"
+              required
+              value={inviteLinkEmail}
+              onChange={(e) => setInviteLinkEmail(e.target.value)}
+              placeholder="Teammate's email"
+              aria-label="Invitation email"
+              className={`${inputClass} min-w-0 flex-1 bg-white`}
+            />
+            <select
+              value={inviteLinkRole}
+              onChange={(e) => setInviteLinkRole(e.target.value)}
+              aria-label="Invitation role"
+              className="h-10 w-full shrink-0 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 sm:w-44"
+            >
+              {grantable.map((r) => <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>)}
+            </select>
+            <button
+              type="submit"
+              disabled={generatingLink || !inviteLinkEmail.trim()}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Link2 size={15} className="shrink-0" /> {generatingLink ? 'Creating...' : 'Create invite link'}
+            </button>
+          </form>
+
+          {generatedLink && (
+            <div className="rounded-xl border border-emerald-200 bg-white p-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-700">Share this link (shown once)</p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input readOnly value={generatedLink} aria-label="Invitation link" className={`${inputClass} min-w-0 flex-1 bg-gray-50 font-mono text-xs`} onFocus={(e) => e.currentTarget.select()} />
+                <button
+                  type="button"
+                  onClick={copyGeneratedLink}
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-600 bg-white px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
+                >
+                  <Copy size={14} className="shrink-0" /> {linkCopied ? 'Copied!' : 'Copy link'}
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-gray-500">We also email it if your mailbox is connected.</p>
+            </div>
+          )}
+
+          {invitations.length > 0 && (
+            <ul className="divide-y divide-emerald-100 rounded-xl border border-emerald-100 bg-white">
+              {invitations.map((inv) => (
+                <li key={inv.id} className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 text-sm">
+                  <span className="min-w-0 flex-1 break-words font-medium text-gray-800">{inv.email}</span>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">{ROLE_LABELS[inv.role] || inv.role}</span>
+                  <span className="text-xs text-gray-400">Expires {new Date(inv.expires_at).toLocaleDateString()}</span>
+                  <button type="button" onClick={() => revokeInvitation(inv)} className="text-xs font-semibold text-red-600 hover:underline">
+                    Revoke
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
