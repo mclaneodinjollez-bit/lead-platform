@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: leadplatform-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: leadplatform
+      POSTGRES_USER: leadplatform
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-leadplatform_secret}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leadplatform"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis (Queues & Caching)
+  redis:
+    image: redis:7-alpine
+    container_name: leadplatform-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: leadplatform-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://leadplatform:${DB_PASSWORD:-leadplatform_secret}@postgres:5432/leadplatform?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      PORT: 4000
+      NODE_ENV: production
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-32-char-encryption-key-change-me!}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      UPLOAD_DIR: /app/uploads
+      BASE_URL: ${BASE_URL:-http://localhost:4000}
+    volumes:
+      - uploads_data:/app/uploads
+    ports:
+      - "4000:4000"
+
+  # Frontend (Nginx)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: leadplatform-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+  # Evolution API (WhatsApp Gateway)
+  # Optional: start it with --profile evolution. Needed only for the QR code option.
+  evolution-api:
+    image: evoapicloud/evolution-api:latest
+    container_name: leadplatform-evolution
+    profiles: ["evolution"]
+    restart: unless-stopped
+    depends_on:
+      - redis
+    environment:
+      SERVER_URL: ${EVOLUTION_SERVER_URL:-http://localhost:8080}
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-change-me}
+      DATABASE_ENABLED: "false"
+      REDIS_ENABLED: "true"
+      REDIS_URI: redis://redis:6379
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://redis:6379
+    ports:
+      - "8080:8080"
+    volumes:
+      - evolution_data:/evolution/store
+
+volumes:
+  postgres_data:
+  redis_data:
+  uploads_data:
+  evolution_data:
