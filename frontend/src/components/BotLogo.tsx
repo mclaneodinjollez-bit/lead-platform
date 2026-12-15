@@ -3,8 +3,9 @@ interface Props {
   className?: string;
 }
 
-// Halo Halo bot mark: jade-gradient squircle, headphone-wearing bot head in
-// a chat bubble, and a minimal jade suit with shirt and tie. All jade grades.
+// Halo Halo bot mark (Concept T · Duo): a mint bot peeking behind the main
+// assistant — AI + your team together — both wearing headphones, front bot
+// in a minimal suit. All jade grades.
 export default function BotLogo({ size = 40, className = '' }: Props) {
   return (
     <svg
@@ -16,50 +17,32 @@ export default function BotLogo({ size = 40, className = '' }: Props) {
       role="img"
       aria-label="Halo Halo bot logo"
     >
-      <defs>
-        <linearGradient id="halo-logo-grad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#A7F3D0" />
-          <stop offset="0.45" stopColor="#34D399" />
-          <stop offset="0.75" stopColor="#059669" />
-          <stop offset="1" stopColor="#047857" />
-        </linearGradient>
-      </defs>
+      <rect width="64" height="64" rx="16" fill="#059669" />
+      <circle cx="54" cy="10" r="9" fill="#34D399" opacity="0.5" />
 
-      <rect width="64" height="64" rx="16" fill="url(#halo-logo-grad)" />
-      <circle cx="18" cy="12" r="10" fill="#ffffff" opacity="0.16" />
-      <circle cx="54" cy="56" r="12" fill="#ffffff" opacity="0.10" />
+      {/* Back bot */}
+      <rect x="12" y="16" width="26" height="22" rx="9" fill="#34D399" opacity="0.75" />
+      <path d="M16 27v-4a9 9 0 0 1 18 0v4" fill="none" stroke="#ECFDF5" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="20.5" cy="28" r="2" fill="#064E3B" />
+      <circle cx="29.5" cy="28" r="2" fill="#064E3B" />
 
-      {/* Suit body */}
-      <path d="M13 64v-5c0-6.5 5-11 12-12.2L32 52l7-5.2c7 1.2 12 5.7 12 12.2v5H13Z" fill="#064E3B" />
-      {/* Shirt */}
-      <path d="M26.5 46.8 32 54l5.5-7.2-1.7 9.2h-7.6l-1.7-9.2Z" fill="#ffffff" />
-      {/* Tie */}
-      <path d="M32 51.5 30.1 54l1 6.8.9 2.1.9-2.1 1-6.8L32 51.5Z" fill="#00A86B" />
+      {/* Front bot suit */}
+      <path d="M26 64v-6c0-5 4-8.5 9-9.2l4 3.2 4-3.2c5 0.7 9 4.2 9 9.2v6H26Z" fill="#064E3B" />
 
-      {/* Headphone band (behind head) */}
-      <path d="M18.5 36v-6a13.5 13.5 0 0 1 27 0v6" fill="none" stroke="#064E3B" strokeWidth="4.5" strokeLinecap="round" />
-
-      {/* Head */}
-      <rect x="17" y="19" width="30" height="26" rx="10" fill="#ffffff" />
-
-      {/* Ear cups */}
-      <rect x="12.5" y="30" width="7" height="13" rx="3.5" fill="#064E3B" />
-      <rect x="44.5" y="30" width="7" height="13" rx="3.5" fill="#064E3B" />
-      <circle cx="16" cy="36.5" r="1.7" fill="#34D399" />
-      <circle cx="48" cy="36.5" r="1.7" fill="#34D399" />
-
-      {/* Face */}
-      <circle cx="26" cy="31.5" r="3" fill="#064E3B" />
-      <circle cx="38" cy="31.5" r="3" fill="#064E3B" />
+      {/* Front head */}
+      <rect x="24" y="24" width="30" height="26" rx="11" fill="#ffffff" />
+      <path d="M28 36v-6a11 11 0 0 1 22 0v6" fill="none" stroke="#064E3B" strokeWidth="3.6" strokeLinecap="round" />
+      <rect x="20.5" y="32" width="6.5" height="12" rx="3.25" fill="#064E3B" />
+      <rect x="51" y="32" width="6.5" height="12" rx="3.25" fill="#064E3B" />
+      <circle cx="33" cy="37" r="2.8" fill="#064E3B" />
+      <circle cx="45" cy="37" r="2.8" fill="#064E3B" />
       <path
-        d="M26 39c1.8 2 3.8 3 6 3s4.2-1 6-3"
-        stroke="#00A86B"
+        d="M33 44c1.8 2 3.8 3 6 3s4.2-1 6-3"
+        stroke="#059669"
         strokeWidth="2.8"
         strokeLinecap="round"
         fill="none"
       />
-      <circle cx="20.8" cy="36.5" r="1.8" fill="#A7F3D0" />
-      <circle cx="43.2" cy="36.5" r="1.8" fill="#A7F3D0" />
     </svg>
   );
 }
