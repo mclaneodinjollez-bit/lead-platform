@@ -111,7 +111,7 @@ export default function Layout() {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-gradient-to-r from-emerald-50 to-emerald-50 font-semibold text-rose-700 ring-1 ring-inset ring-rose-100'
+                    ? 'bg-gradient-to-r from-emerald-50 to-emerald-50 font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-100'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`
               }
@@ -126,7 +126,7 @@ export default function Layout() {
           <NavLink
             to="/subscription"
             onClick={() => setSidebarOpen(false)}
-            className="mb-3 block rounded-xl bg-gradient-to-r from-rose-600 via-rose-700 to-rose-900 p-3 text-white shadow-sm transition-opacity hover:opacity-95"
+            className="mb-3 block rounded-xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-emerald-900 p-3 text-white shadow-sm transition-opacity hover:opacity-95"
           >
             <span className="flex items-center gap-2 text-sm font-bold">
               <Crown size={16} className="shrink-0" /> Halo Halo Premium
@@ -135,7 +135,7 @@ export default function Layout() {
             <span className="mt-2 inline-block rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold">View plans</span>
           </NavLink>
           <div className="flex items-center gap-3 px-1 py-1">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-100 text-sm font-semibold text-rose-700">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-700">
               {user?.firstName?.[0]}{user?.lastName?.[0]}
             </div>
             <div className="min-w-0 flex-1">
@@ -145,7 +145,7 @@ export default function Layout() {
           </div>
           <button
             onClick={handleLogout}
-            className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-600"
+            className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-emerald-50 hover:text-emerald-600"
             type="button"
           >
             <LogOut size={16} className="shrink-0" /> Logout
@@ -174,7 +174,7 @@ export default function Layout() {
 
         <main className="scroll-gutter flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8">
           {user && !user.emailVerifiedAt && (
-            <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 sm:flex-row sm:items-center">
+            <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 sm:flex-row sm:items-center">
               <p className="flex min-w-0 flex-1 items-start gap-2">
                 <Mail size={16} className="mt-0.5 shrink-0" />
                 <span className="min-w-0 break-words">
@@ -186,7 +186,7 @@ export default function Layout() {
                 type="button"
                 onClick={resendVerification}
                 disabled={verifySent}
-                className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-white px-4 text-xs font-bold text-rose-800 ring-1 ring-rose-300 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-white px-4 text-xs font-bold text-emerald-800 ring-1 ring-emerald-300 transition-colors hover:bg-emerald-100 disabled:opacity-60"
               >
                 {verifySent ? 'Email sent ✓' : 'Resend email'}
               </button>

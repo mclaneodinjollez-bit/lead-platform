@@ -133,7 +133,7 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
         type="button"
         onClick={start}
         disabled={busy}
-        className="flex w-full items-center justify-center gap-3 rounded-full border border-gray-200 bg-white px-4 py-3.5 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:border-rose-200 hover:shadow disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-3 rounded-full border border-gray-200 bg-white px-4 py-3.5 text-sm font-semibold text-gray-700 shadow-sm transition-all hover:border-emerald-200 hover:shadow disabled:cursor-not-allowed disabled:opacity-50"
       >
         <GoogleIcon />
         {busy ? 'Waiting for Google...' : mode === 'register' ? 'Sign up with Google' : 'Continue with Google'}

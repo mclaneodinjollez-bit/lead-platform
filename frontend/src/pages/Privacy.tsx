@@ -55,16 +55,16 @@ const sections: { title: string; body: string[] }[] = [
 
 export default function Privacy() {
   return (
-    <div className="min-h-dvh bg-[#FDF7F8] text-gray-800">
-      <header className="border-b border-rose-100 bg-white/85 backdrop-blur">
+    <div className="min-h-dvh bg-[#F0FDF9] text-gray-800">
+      <header className="border-b border-emerald-100 bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-4xl items-center gap-3 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5">
             <BotLogo size={36} />
             <span className="halo-display text-lg font-extrabold tracking-tight text-gray-900">
-              Halo <span className="text-rose-500">Halo</span>
+              Halo <span className="text-emerald-500">Halo</span>
             </span>
           </Link>
-          <Link to="/login" className="ml-auto text-sm font-semibold text-rose-600 hover:underline">Sign in</Link>
+          <Link to="/login" className="ml-auto text-sm font-semibold text-emerald-600 hover:underline">Sign in</Link>
         </div>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
@@ -82,16 +82,16 @@ export default function Privacy() {
             ))}
           </section>
         ))}
-        <p className="mt-10 border-t border-rose-100 pt-5 text-xs text-gray-400">
-          See also our <Link to="/terms" className="font-semibold text-rose-600 hover:underline">Terms of Service</Link>.
+        <p className="mt-10 border-t border-emerald-100 pt-5 text-xs text-gray-400">
+          See also our <Link to="/terms" className="font-semibold text-emerald-600 hover:underline">Terms of Service</Link>.
         </p>
       </main>
-      <footer className="border-t border-rose-100 bg-white">
+      <footer className="border-t border-emerald-100 bg-white">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-gray-500 sm:px-6">
           <span>© 2026 Halo Halo</span>
           <span className="flex gap-4">
-            <Link to="/terms" className="hover:text-rose-600">Terms</Link>
-            <Link to="/register" className="font-semibold text-rose-600 hover:underline">Start free</Link>
+            <Link to="/terms" className="hover:text-emerald-600">Terms</Link>
+            <Link to="/register" className="font-semibold text-emerald-600 hover:underline">Start free</Link>
           </span>
         </div>
       </footer>

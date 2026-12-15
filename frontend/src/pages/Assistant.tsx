@@ -41,10 +41,10 @@ const DEFAULT_COLLECT_FIELDS = [
   { key: 'location', label: 'Location', prompt: 'Could you please share your location (city/country)?', enabled: true },
   { key: 'product_interest', label: 'Product or service', prompt: 'What product or service are you interested in?', enabled: true },
 ];
-const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
+const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 const cardClass = 'w-full max-w-3xl space-y-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
-const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-emerald-700 to-emerald-900 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50';
+const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-emerald-700 to-emerald-900 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-emerald-800 hover:to-emerald-950 disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 const emptyEditor = {
@@ -402,18 +402,18 @@ export default function Assistant() {
       </div>
 
       {!canEdit && (
-        <div className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
+        <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
           You can view your assistant setup, but only administrators and sales managers can change it.
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 flex max-w-3xl items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="alert" className="mb-4 flex max-w-3xl items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <XCircle size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
       )}
       {notice && (
-        <div role="status" className="mb-4 flex max-w-3xl items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="status" className="mb-4 flex max-w-3xl items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{notice}</span>
         </div>
@@ -455,16 +455,16 @@ export default function Assistant() {
             </div>
             {selected && !selected.is_active && canEdit && (
               <button type="button" onClick={activateAgent} disabled={Boolean(busy)} className={secondaryButton}>
-                <Power size={15} className="shrink-0 text-rose-600" /> Make live
+                <Power size={15} className="shrink-0 text-emerald-600" /> Make live
               </button>
             )}
             {selected?.is_active && (
-              <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-rose-50 px-3 text-xs font-semibold text-rose-700">
-                <span className="h-2 w-2 rounded-full bg-rose-500" /> Live now
+              <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 text-xs font-semibold text-emerald-700">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" /> Live now
               </span>
             )}
             {selected && canDelete && !selected.is_active && (
-              <button type="button" onClick={deleteAgent} disabled={Boolean(busy)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+              <button type="button" onClick={deleteAgent} disabled={Boolean(busy)} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
                 <Trash2 size={15} className="shrink-0" /> Delete
               </button>
             )}
@@ -479,9 +479,9 @@ export default function Assistant() {
           {showPresets && canEdit && (
             <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 sm:grid-cols-2 lg:grid-cols-3">
               {roles.map((preset) => (
-                <div key={preset.id} className="flex flex-col rounded-xl border border-gray-200 p-3 transition-colors hover:border-rose-300 hover:bg-rose-50/40">
+                <div key={preset.id} className="flex flex-col rounded-xl border border-gray-200 p-3 transition-colors hover:border-emerald-300 hover:bg-emerald-50/40">
                   <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
-                    <Bot size={15} className="shrink-0 text-rose-600" /> {preset.label}
+                    <Bot size={15} className="shrink-0 text-emerald-600" /> {preset.label}
                   </p>
                   <p className="mt-1 flex-1 break-words text-xs text-gray-500">{preset.description}</p>
                   <button
@@ -509,7 +509,7 @@ export default function Assistant() {
         {selected && (
           <form onSubmit={saveAgent} className={cardClass}>
             <div className="flex items-center gap-2">
-              <Bot size={18} className="shrink-0 text-rose-600" />
+              <Bot size={18} className="shrink-0 text-emerald-600" />
               <h2 className="text-base font-semibold text-gray-900">Configure “{selected.name}”</h2>
             </div>
 
@@ -570,7 +570,7 @@ export default function Assistant() {
               <label htmlFor="agent-prompt" className={labelClass}>System prompt (instructions)</label>
               <textarea id="agent-prompt" value={editor.systemPrompt} disabled={!canEdit} maxLength={8000} rows={6} onChange={(e) => set({ systemPrompt: e.target.value })} className={`${inputClass} resize-y`} placeholder="Tell the agent how to behave..." />
               <p className="mt-1 text-xs text-gray-500">
-                Knowledge from the <Link to="/knowledge" className="font-medium text-rose-600 hover:underline">Knowledge Base</Link> and
+                Knowledge from the <Link to="/knowledge" className="font-medium text-emerald-600 hover:underline">Knowledge Base</Link> and
                 the questions and rules below are added automatically.
               </p>
             </div>
@@ -598,7 +598,7 @@ export default function Assistant() {
                 checked={editor.extractEnabled}
                 disabled={!canEdit}
                 onChange={(e) => set({ extractEnabled: e.target.checked })}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
               />
               <span>
                 <span className="block font-medium text-gray-900">Understand free-text answers</span>
@@ -642,7 +642,7 @@ export default function Assistant() {
                     checked={field.enabled !== false}
                     disabled={!canEdit}
                     onChange={(e) => updateCollectField(index, { enabled: e.target.checked })}
-                    className="h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
+                    className="h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
                   />
                   <input
                     aria-label="Field label"
@@ -660,7 +660,7 @@ export default function Assistant() {
                     <ChevronDown size={15} />
                   </button>
                   {String(field.key || '').startsWith('custom_') && (
-                    <button type="button" aria-label="Remove question" disabled={!canEdit} onClick={() => removeCollectField(index)} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-rose-600 hover:bg-rose-50 disabled:opacity-40">
+                    <button type="button" aria-label="Remove question" disabled={!canEdit} onClick={() => removeCollectField(index)} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-emerald-600 hover:bg-emerald-50 disabled:opacity-40">
                       <Trash2 size={15} />
                     </button>
                   )}
@@ -686,7 +686,7 @@ export default function Assistant() {
                   placeholder="New question label, e.g. Company name"
                   aria-label="New question label"
                 />
-                <button type="button" onClick={addCustomField} disabled={!newCustomLabel.trim()} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-rose-600 bg-white px-3 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="button" onClick={addCustomField} disabled={!newCustomLabel.trim()} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-600 bg-white px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50">
                   <Plus size={15} className="shrink-0" /> Add question
                 </button>
               </div>
@@ -740,11 +740,11 @@ export default function Assistant() {
                       checked={rule.enabled !== false}
                       disabled={!canEdit}
                       onChange={(e) => updateRule(index, { enabled: e.target.checked })}
-                      className="h-4 w-4 rounded border-gray-300 accent-rose-600"
+                      className="h-4 w-4 rounded border-gray-300 accent-emerald-600"
                     />
                     On
                   </label>
-                  <button type="button" aria-label="Remove rule" disabled={!canEdit} onClick={() => setBotRules(botRules.filter((_, i) => i !== index))} className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-md text-rose-600 hover:bg-rose-50 disabled:opacity-40">
+                  <button type="button" aria-label="Remove rule" disabled={!canEdit} onClick={() => setBotRules(botRules.filter((_, i) => i !== index))} className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-md text-emerald-600 hover:bg-emerald-50 disabled:opacity-40">
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -752,7 +752,7 @@ export default function Assistant() {
             ))}
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => setBotRules([...botRules, { keyword: '', response: '', action: 'none', enabled: true }])} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-600 bg-white px-3 text-sm font-medium text-rose-700 hover:bg-rose-50">
+                <button type="button" onClick={() => setBotRules([...botRules, { keyword: '', response: '', action: 'none', enabled: true }])} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-600 bg-white px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50">
                   <Plus size={15} className="shrink-0" /> Add rule
                 </button>
                 <button type="submit" disabled={Boolean(busy)} className={primaryButton}>
@@ -767,7 +767,7 @@ export default function Assistant() {
         {/* Provider connection */}
         <form onSubmit={saveProvider} className={cardClass}>
           <div className="flex items-center gap-2">
-            <ShieldCheck size={18} className="shrink-0 text-rose-600" />
+            <ShieldCheck size={18} className="shrink-0 text-emerald-600" />
             <h2 className="text-base font-semibold text-gray-900">AI provider connection</h2>
           </div>
           <p className="-mt-2 text-sm text-gray-500">

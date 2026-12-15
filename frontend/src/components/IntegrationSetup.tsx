@@ -90,13 +90,13 @@ interface Props {
 }
 
 const MASK = '***encrypted***';
-const fieldClass = 'h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500';
-const textareaClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500';
+const fieldClass = 'h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500';
+const textareaClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50';
-const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-rose-600 bg-white px-4 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50';
+const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-emerald-600 bg-white px-4 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50';
 const neutralButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
-const dangerButton = 'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50';
+const dangerButton = 'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-200 bg-white px-3 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50';
 const copyButton = 'inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50';
 const cardClass = 'min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
 const badgeBase = 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium';
@@ -124,7 +124,7 @@ function qrImageSrc(raw: string): string {
 
 function connectedBadge(connected: boolean, connectedLabel = 'Connected') {
   return (
-    <span className={`${badgeBase} ${connected ? 'bg-rose-50 text-rose-700' : 'bg-gray-100 text-gray-600'}`}>
+    <span className={`${badgeBase} ${connected ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'}`}>
       {connected && <CheckCircle2 size={14} className="shrink-0" />}
       {connected ? connectedLabel : 'Not connected'}
     </span>
@@ -689,7 +689,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             <input
               id={id}
               type="checkbox"
-              className="h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
+              className="h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
               checked={Boolean(draft[field.key] ?? field.value)}
               disabled={!canEdit}
               onChange={(e) => setDraftValue(field.key, e.target.checked)}
@@ -764,7 +764,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             href={provider.docs_url}
             target="_blank"
             rel="noreferrer"
-            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:underline"
+            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
           >
             <ExternalLink size={12} className="shrink-0" /> {provider.docs_label}
           </a>
@@ -868,7 +868,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     return (
       <p
         role={note.ok ? 'status' : 'alert'}
-        className={`mt-3 flex items-start gap-1.5 text-sm ${note.ok ? 'text-rose-700' : 'text-rose-600'}`}
+        className={`mt-3 flex items-start gap-1.5 text-sm ${note.ok ? 'text-emerald-700' : 'text-emerald-600'}`}
       >
         {note.ok ? (
           <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
@@ -886,7 +886,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
   if (catalogError && channels.length === 0) {
     return (
-      <div role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+      <div role="alert" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
         {catalogError}
       </div>
     );
@@ -914,13 +914,13 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             {
               href: '#integration-whatsapp',
               icon: WhatsAppIcon,
-              iconClasses: 'bg-rose-500 text-white',
+              iconClasses: 'bg-emerald-500 text-white',
               label: 'WhatsApp',
               connected: whatsappConnected,
               detail: whatsappConnected
                 ? String(settings?.whatsapp_connected_account || 'Connected')
                 : 'Scan a QR code to connect',
-              statusClasses: whatsappConnected ? 'bg-rose-50 text-rose-700' : 'bg-gray-100 text-gray-600',
+              statusClasses: whatsappConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600',
             },
             {
               href: '#integration-email',
@@ -929,16 +929,16 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               label: 'Email',
               connected: emailConnected,
               detail: emailConnected ? emailAccount || 'Connected' : 'Sign in or use an app password',
-              statusClasses: emailConnected ? 'bg-rose-50 text-rose-700' : 'bg-gray-100 text-gray-600',
+              statusClasses: emailConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600',
             },
             {
               href: '#integration-sms',
               icon: Smartphone,
-              iconClasses: 'bg-emerald-400 text-rose-900',
+              iconClasses: 'bg-emerald-400 text-emerald-900',
               label: 'SMS',
               connected: smsConfigured,
               detail: smsConfigured ? 'Configured' : 'Optional — follow-ups by SMS',
-              statusClasses: smsConfigured ? 'bg-rose-50 text-rose-700' : 'bg-gray-100 text-gray-600',
+              statusClasses: smsConfigured ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600',
             },
           ].map((item) => (
             <a
@@ -961,12 +961,12 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
         </div>
 
         {!canEdit && (
-          <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
+          <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
             Only an administrator can connect, test or disconnect integrations.
           </div>
         )}
         {refreshError && (
-          <div role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+          <div role="alert" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
             {refreshError}
           </div>
         )}
@@ -976,8 +976,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           <section id="integration-whatsapp" className={`${cardClass} scroll-mt-6`} aria-label="WhatsApp connection">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-600">
-                  <WhatsAppIcon size={22} className="text-[#25D366]" />
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <WhatsAppIcon size={22} className="text-emerald-600" />
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-base font-semibold text-gray-900 sm:text-lg">{whatsappChannel.label}</h2>
@@ -988,12 +988,12 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             </div>
 
             {whatsappConnected && (
-              <div className="mt-4 flex flex-col gap-3 rounded-lg border border-rose-200 bg-rose-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-4 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="break-words text-sm font-medium text-rose-800">
+                  <p className="break-words text-sm font-medium text-emerald-800">
                     Connected{settings?.whatsapp_connected_account ? `: ${settings.whatsapp_connected_account}` : ''}
                   </p>
-                  <p className="break-words text-xs text-rose-700">
+                  <p className="break-words text-xs text-emerald-700">
                     {actualWaProvider === 'meta_cloud' ? 'WhatsApp Cloud API (Meta)' : 'Evolution API (QR code)'}
                     {settings?.whatsapp_phone_number ? ` · ${settings.whatsapp_phone_number}` : ''}
                   </p>
@@ -1026,11 +1026,11 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   onClick={() => setWaMethodOverride('evolution')}
                   className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors ${
                     waMethod === 'evolution'
-                      ? 'border-rose-500 bg-rose-50 ring-2 ring-rose-500/20'
+                      ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
                       : 'border-gray-200 bg-white hover:bg-gray-50'
                   }`}
                 >
-                  <QrCode size={18} className={`mt-0.5 shrink-0 ${waMethod === 'evolution' ? 'text-rose-700' : 'text-gray-500'}`} />
+                  <QrCode size={18} className={`mt-0.5 shrink-0 ${waMethod === 'evolution' ? 'text-emerald-700' : 'text-gray-500'}`} />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-gray-900">QR code (Evolution API)</span>
                     <span className="mt-0.5 block text-xs text-gray-500">Easiest. Scan once with WhatsApp on the business phone.</span>
@@ -1043,11 +1043,11 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   onClick={() => setWaMethodOverride('meta_cloud')}
                   className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors ${
                     waMethod === 'meta_cloud'
-                      ? 'border-rose-500 bg-rose-50 ring-2 ring-rose-500/20'
+                      ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
                       : 'border-gray-200 bg-white hover:bg-gray-50'
                   }`}
                 >
-                  <ShieldCheck size={18} className={`mt-0.5 shrink-0 ${waMethod === 'meta_cloud' ? 'text-rose-700' : 'text-gray-500'}`} />
+                  <ShieldCheck size={18} className={`mt-0.5 shrink-0 ${waMethod === 'meta_cloud' ? 'text-emerald-700' : 'text-gray-500'}`} />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-gray-900">WhatsApp Cloud API (Meta)</span>
                     <span className="mt-0.5 block text-xs text-gray-500">Official Meta number. Paste your Phone Number ID and token.</span>
@@ -1060,7 +1060,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               <div className="mt-4 rounded-lg border border-gray-200 p-3 sm:p-4">
                 <ol className="mb-3 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-gray-600">
                   {['1. Connect', '2. Scan QR code', '3. You are live'].map((step) => (
-                    <li key={step} className="rounded-full bg-rose-50 px-2 py-1.5 text-rose-800">{step}</li>
+                    <li key={step} className="rounded-full bg-emerald-50 px-2 py-1.5 text-emerald-800">{step}</li>
                   ))}
                 </ol>
                 <p className="text-sm text-gray-600">
@@ -1068,7 +1068,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   device. The webhook is set up automatically.
                 </p>
                 {platform.evolution ? (
-                  <p className="mt-2 flex items-start gap-2 rounded-md bg-rose-50 p-2.5 text-xs text-rose-800">
+                  <p className="mt-2 flex items-start gap-2 rounded-md bg-emerald-50 p-2.5 text-xs text-emerald-800">
                     <ShieldCheck size={15} className="mt-0.5 shrink-0" />
                     <span>This platform already has an Evolution API server connected — nothing else to paste.</span>
                   </p>
@@ -1106,7 +1106,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                         href="https://doc.evolution-api.com/v2/en/get-started/introduction"
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-rose-700 hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
                       >
                         Evolution guide <ExternalLink size={11} />
                       </a>
@@ -1186,7 +1186,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                       href={whatsappChannel.providers.find((p) => p.id === 'meta_cloud')?.docs_url || 'https://developers.facebook.com/docs/whatsapp/cloud-api/get-started'}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-rose-700 hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
                     >
                       Meta setup guide <ExternalLink size={11} />
                     </a>
@@ -1268,7 +1268,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           <section id="integration-email" className={`${cardClass} scroll-mt-6`} aria-label="Email connection">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-600">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
                   <Mail size={20} />
                 </span>
                 <div className="min-w-0">
@@ -1280,12 +1280,12 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             </div>
 
             {emailConnected && (
-              <div className="mt-4 flex flex-col gap-3 rounded-lg border border-rose-200 bg-rose-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-4 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="break-words text-sm font-medium text-rose-800">
+                  <p className="break-words text-sm font-medium text-emerald-800">
                     Connected{emailAccount ? `: ${emailAccount}` : ''}
                   </p>
-                  <p className="text-xs text-rose-700">{emailMethodLabel}</p>
+                  <p className="text-xs text-emerald-700">{emailMethodLabel}</p>
                 </div>
                 {canEdit && (
                   <button
@@ -1308,7 +1308,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             {oauthAvailable && (
               <ol className="mb-4 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-gray-600">
                 {['1. Sign in', '2. Approve access', '3. You are live'].map((step) => (
-                  <li key={step} className="rounded-full bg-rose-50 px-2 py-1.5 text-rose-800">{step}</li>
+                  <li key={step} className="rounded-full bg-emerald-50 px-2 py-1.5 text-emerald-800">{step}</li>
                 ))}
               </ol>
             )}
@@ -1389,7 +1389,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                           href={emailProviderDocs}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-rose-700 hover:underline"
+                          className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
                         >
                           {emailProviderDocsLabel} <ExternalLink size={11} />
                         </a>
@@ -1458,7 +1458,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                     <label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
+                        className="h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
                         checked={emailForm.secure}
                         disabled={!canEdit}
                         onChange={(e) => setEmailForm((form) => ({ ...form, secure: e.target.checked }))}
@@ -1518,7 +1518,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           <section id="integration-sms" className={`${cardClass} scroll-mt-6`} aria-label="SMS connection">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-600">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
                   <Smartphone size={20} />
                 </span>
                 <div className="min-w-0">
@@ -1562,7 +1562,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
             {qr.status === 'connected' ? (
               <div className="py-6">
-                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-rose-100 text-rose-700">
+                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                   <CheckCircle2 size={30} />
                 </div>
                 <p className="mt-3 text-base font-semibold text-gray-900">WhatsApp connected</p>
@@ -1575,7 +1575,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               </div>
             ) : qr.status === 'error' ? (
               <div className="py-6">
-                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-rose-100 text-rose-600">
+                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-600">
                   <XCircle size={30} />
                 </div>
                 <p className="mt-3 break-words text-sm text-gray-600">{qr.error || 'Could not create a QR code.'}</p>
@@ -1606,7 +1606,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   </div>
                 )}
                 <div className="mt-3 flex items-center justify-center gap-2 text-sm text-gray-600">
-                  <Loader2 size={16} className="shrink-0 animate-spin text-rose-600" />
+                  <Loader2 size={16} className="shrink-0 animate-spin text-emerald-600" />
                   <span>Waiting for you to scan...</span>
                 </div>
                 {qr.qr?.pairingCode && (
@@ -1614,12 +1614,12 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                     Pairing code: <span className="font-mono font-semibold">{qr.qr.pairingCode}</span>
                   </p>
                 )}
-                {qr.warning && <p className="mt-2 break-words text-xs text-rose-600">{qr.warning}</p>}
+                {qr.warning && <p className="mt-2 break-words text-xs text-emerald-600">{qr.warning}</p>}
                 <button
                   type="button"
                   onClick={retryQr}
                   disabled={!canEdit || busy === 'whatsapp-qr'}
-                  className="mt-4 text-sm font-medium text-rose-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                  className="mt-4 text-sm font-medium text-emerald-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busy === 'whatsapp-qr' ? 'Refreshing...' : 'Get a new QR code'}
                 </button>

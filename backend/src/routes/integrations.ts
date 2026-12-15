@@ -105,10 +105,10 @@ function oauthResultHtml(ok: boolean, message: string, channel: 'email' | 'whats
   <style>
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f8fafc; color: #0f172a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     main { width: min(420px, calc(100vw - 32px)); background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; text-align: center; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08); }
-    .icon { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 999px; display: grid; place-items: center; font-size: 24px; background: ${ok ? '#dcfce7' : '#fee2e2'}; color: ${ok ? '#15803d' : '#b91c1c'}; }
+    .icon { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 999px; display: grid; place-items: center; font-size: 24px; background: ${ok ? '#dcfce7' : '#fee2e2'}; color: ${ok ? '#047857' : '#b91c1c'}; }
     h1 { font-size: 20px; margin: 0 0 8px; }
     p { margin: 0; color: #475569; font-size: 14px; line-height: 1.5; word-break: break-word; }
-    a { display: inline-block; margin-top: 16px; color: #15803d; font-size: 14px; }
+    a { display: inline-block; margin-top: 16px; color: #047857; font-size: 14px; }
   </style>
 </head>
 <body>

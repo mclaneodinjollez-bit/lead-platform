@@ -97,7 +97,7 @@ export default function Subscription() {
   return (
     <div className="min-w-0">
       <div className="mb-5 flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-700 to-emerald-900 text-white shadow-md shadow-rose-600/20">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-700 to-emerald-900 text-white shadow-md shadow-emerald-600/20">
           <Crown size={22} />
         </span>
         <div className="min-w-0">
@@ -109,18 +109,18 @@ export default function Subscription() {
       </div>
 
       {checkoutResult === 'success' && (
-        <div role="status" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
+        <div role="status" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span>Payment received — thank you! Your new plan activates within a minute. Refresh this page if it still shows the old plan.</span>
         </div>
       )}
       {checkoutResult === 'cancelled' && (
-        <div className="mb-4 max-w-4xl rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
+        <div className="mb-4 max-w-4xl rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
           Checkout was cancelled — no charge was made. You can pick a plan whenever you are ready.
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="alert" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
           <XCircle size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
         </div>
@@ -132,7 +132,7 @@ export default function Subscription() {
             <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">Current plan</p>
             <p className="halo-display mt-1 text-2xl font-extrabold text-gray-900">
               {currentPlan ? currentPlan.name : current.plan || 'Free'}
-              <span className="ml-2 align-middle text-xs font-semibold capitalize text-rose-600">
+              <span className="ml-2 align-middle text-xs font-semibold capitalize text-emerald-600">
                 {current.planStatus === 'trial' && trialDaysLeft !== null ? `· ${trialDaysLeft} trial days left` : current.planStatus ? `· ${String(current.planStatus).replace('_', ' ')}` : ''}
               </span>
             </p>
@@ -143,7 +143,7 @@ export default function Subscription() {
               </p>
             )}
             {!paymentsConfigured && (
-              <p className="mt-3 rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800">
+              <p className="mt-3 rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800">
                 Online payments are not connected on this server yet, so upgrades cannot be charged here. Contact support to upgrade manually — nothing about your current plan changes in the meantime.
               </p>
             )}
@@ -173,7 +173,7 @@ export default function Subscription() {
             <div
               key={plan.id}
               className={`relative flex flex-col rounded-2xl border bg-white p-5 shadow-sm ${
-                isCurrent ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-gray-100'
+                isCurrent ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-gray-100'
               }`}
             >
               {isCurrent && (
@@ -194,12 +194,12 @@ export default function Subscription() {
                 )}
               </p>
               <ul className="mt-4 space-y-2 border-t border-gray-100 pt-4 text-sm text-gray-600">
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> {limitLabel(plan.limits.leads)} leads</li>
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> {limitLabel(plan.limits.users)} team members</li>
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> {limitLabel(plan.limits.agents)} AI agents</li>
-                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> {limitLabel(plan.limits.knowledgeFiles)} knowledge files</li>
+                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {limitLabel(plan.limits.leads)} leads</li>
+                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {limitLabel(plan.limits.users)} team members</li>
+                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {limitLabel(plan.limits.agents)} AI agents</li>
+                <li className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {limitLabel(plan.limits.knowledgeFiles)} knowledge files</li>
                 {plan.features.map((f) => (
-                  <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-600" /> <span className="break-words">{f}</span></li>
+                  <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> <span className="break-words">{f}</span></li>
                 ))}
               </ul>
               <button
@@ -208,8 +208,8 @@ export default function Subscription() {
                 onClick={() => checkout(plan.id)}
                 className={`mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                   isCurrent
-                    ? 'bg-rose-50 text-rose-700'
-                    : 'bg-gradient-to-r from-emerald-700 to-emerald-900 text-white shadow-md shadow-rose-600/20 hover:from-rose-800 hover:to-rose-950'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-gradient-to-r from-emerald-700 to-emerald-900 text-white shadow-md shadow-emerald-600/20 hover:from-emerald-800 hover:to-emerald-950'
                 }`}
               >
                 {isCurrent ? 'Current plan' : !isPaid ? 'Free trial' : busyPlan === plan.id ? 'Opening secure checkout...' : `Upgrade to ${plan.name}`}

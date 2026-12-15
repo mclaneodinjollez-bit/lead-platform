@@ -7,10 +7,10 @@
   --color-foreground: #1e293b;
   --color-muted-foreground: #64748b;
   --color-border: #e2e8f0;
-  --color-accent: #b76e79;
+  --color-accent: #059669;
   --color-primary: #00A86B;
   --color-success: #00A86B;
-  --color-error: #BE123C;
+  --color-error: #059669;
 }
 
 :root {
@@ -19,12 +19,12 @@
   --bg-subtle: #f1f5f9;
   --fg: #1e293b;
   --muted: #64748b;
-  --accent: #b76e79;
-  --accent-soft: #d48c9e;
+  --accent: #059669;
+  --accent-soft: #34d399;
   --border: #e2e8f0;
   --card: #ffffff;
   --success: #00A86B;
-  --error: #BE123C;
+  --error: #059669;
 }
 
 @layer base {

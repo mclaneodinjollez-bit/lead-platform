@@ -43,21 +43,21 @@ export default function FollowUps() {
 
   const statusColor = (s: string) => {
     const colors: Record<string, string> = {
-      pending: 'bg-rose-100 text-rose-700',
-      processing: 'bg-rose-100 text-rose-700',
-      sent: 'bg-rose-100 text-rose-700',
+      pending: 'bg-emerald-100 text-emerald-700',
+      processing: 'bg-emerald-100 text-emerald-700',
+      sent: 'bg-emerald-100 text-emerald-700',
       cancelled: 'bg-gray-100 text-gray-700',
-      failed: 'bg-rose-100 text-rose-700',
+      failed: 'bg-emerald-100 text-emerald-700',
       skipped: 'bg-gray-200 text-gray-600',
     };
     return colors[s] || 'bg-gray-100 text-gray-700';
   };
 
   const statusIcon = (s: string) => {
-    if (s === 'sent') return <CheckCircle size={16} className="shrink-0 text-rose-500" />;
-    if (s === 'failed') return <XCircle size={16} className="shrink-0 text-rose-500" />;
-    if (s === 'processing') return <Loader2 size={16} className="shrink-0 animate-spin text-rose-500" />;
-    return <Clock size={16} className="shrink-0 text-rose-500" />;
+    if (s === 'sent') return <CheckCircle size={16} className="shrink-0 text-emerald-500" />;
+    if (s === 'failed') return <XCircle size={16} className="shrink-0 text-emerald-500" />;
+    if (s === 'processing') return <Loader2 size={16} className="shrink-0 animate-spin text-emerald-500" />;
+    return <Clock size={16} className="shrink-0 text-emerald-500" />;
   };
 
   const cancelFollowUp = async (f: any) => {
@@ -114,7 +114,7 @@ export default function FollowUps() {
       <h1 className="mb-5 text-xl font-bold tracking-tight text-gray-900 sm:mb-6 sm:text-2xl">Follow-up Calendar</h1>
 
       {error && (
-        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <span className="min-w-0 break-words">{error}</span>
           <button type="button" onClick={() => setError('')} className="shrink-0 text-xs font-medium underline">Dismiss</button>
         </div>
@@ -147,7 +147,7 @@ export default function FollowUps() {
                         <button
                           type="button"
                           onClick={() => navigate(`/leads/${f.lead_id}`)}
-                          className="text-left font-medium text-gray-900 hover:text-rose-700 hover:underline"
+                          className="text-left font-medium text-gray-900 hover:text-emerald-700 hover:underline"
                         >
                           {f.full_name || f.phone}
                         </button>
@@ -157,7 +157,7 @@ export default function FollowUps() {
                       <td className="whitespace-nowrap px-4 py-3 text-gray-600">
                         {new Date(f.scheduled_at).toLocaleString()}
                         {f.sent_at && (
-                          <div className="text-xs text-rose-600">Sent {new Date(f.sent_at).toLocaleString()}</div>
+                          <div className="text-xs text-emerald-600">Sent {new Date(f.sent_at).toLocaleString()}</div>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-gray-600">{f.channel}</td>
@@ -190,7 +190,7 @@ export default function FollowUps() {
                                 type="button"
                                 onClick={() => cancelFollowUp(f)}
                                 disabled={busy}
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 text-xs font-medium text-emerald-600 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Ban size={14} className="shrink-0" /> Cancel
                               </button>
@@ -242,7 +242,7 @@ export default function FollowUps() {
             </div>
 
             {editError && (
-              <div role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{editError}</div>
+              <div role="alert" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{editError}</div>
             )}
 
             <form onSubmit={saveReschedule} className="space-y-4">
@@ -255,7 +255,7 @@ export default function FollowUps() {
                   onChange={(e) => setEditWhen(e.target.value)}
                   disabled={Boolean(busyId)}
                   required
-                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50"
+                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-gray-50"
                 />
                 <p className="mt-1 text-xs text-gray-500">Shown in your local time.</p>
               </div>
@@ -266,7 +266,7 @@ export default function FollowUps() {
                   value={editChannel}
                   onChange={(e) => setEditChannel(e.target.value)}
                   disabled={Boolean(busyId)}
-                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50"
+                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-gray-50"
                 >
                   <option value="whatsapp">WhatsApp</option>
                   <option value="email">Email</option>

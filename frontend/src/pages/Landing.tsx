@@ -59,26 +59,26 @@ export default function Landing() {
   return (
     <div className="min-h-dvh bg-white text-gray-900">
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-rose-100/70 bg-white/85 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-emerald-100/70 bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5">
             <BotLogo size={38} />
             <span className="halo-display text-lg font-extrabold tracking-tight">
-              Halo <span className="text-rose-500">Halo</span>
+              Halo <span className="text-emerald-500">Halo</span>
             </span>
           </Link>
           <nav className="ml-6 hidden items-center gap-5 text-sm font-medium text-gray-600 md:flex">
-            <a href="#features" className="hover:text-rose-600">Features</a>
-            <a href="#how" className="hover:text-rose-600">How it works</a>
-            <a href="#pricing" className="hover:text-rose-600">Pricing</a>
+            <a href="#features" className="hover:text-emerald-600">Features</a>
+            <a href="#how" className="hover:text-emerald-600">How it works</a>
+            <a href="#pricing" className="hover:text-emerald-600">Pricing</a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            <Link to="/login" className="rounded-full px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-rose-50 hover:text-rose-700">
+            <Link to="/login" className="rounded-full px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-emerald-50 hover:text-emerald-700">
               Sign in
             </Link>
             <Link
               to="/register"
-              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-emerald-800 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-rose-500/25 transition-all hover:from-rose-700 hover:to-rose-900"
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-emerald-800 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-emerald-500/25 transition-all hover:from-emerald-700 hover:to-emerald-900"
             >
               Start free <ArrowRight size={15} />
             </Link>
@@ -91,12 +91,12 @@ export default function Landing() {
         className="relative overflow-hidden"
         style={{
           background:
-            'radial-gradient(760px 460px at 10% -10%, rgba(215,138,156,0.35), transparent 60%), radial-gradient(640px 420px at 95% 10%, rgba(199,123,140,0.22), transparent 60%), linear-gradient(180deg, #FDF3F5 0%, #FFFFFF 78%)',
+            'radial-gradient(760px 460px at 10% -10%, rgba(52,211,153,0.35), transparent 60%), radial-gradient(640px 420px at 95% 10%, rgba(16,185,129,0.20), transparent 60%), linear-gradient(180deg, #F0FDF9 0%, #FFFFFF 78%)',
         }}
       >
         <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-2 lg:pb-24">
           <div className="min-w-0">
-            <p className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-rose-600 shadow-sm">
+            <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-emerald-600 shadow-sm">
               <Sparkles size={13} /> AI assistant for WhatsApp · Email · SMS
             </p>
             <h1 className="halo-display mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-gray-950 sm:text-5xl">
@@ -109,26 +109,26 @@ export default function Landing() {
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <Link
                 to="/register"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 to-emerald-800 px-6 text-sm font-bold text-white shadow-lg shadow-rose-500/30 transition-all hover:from-rose-700 hover:to-rose-900"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 to-emerald-800 px-6 text-sm font-bold text-white shadow-lg shadow-emerald-500/30 transition-all hover:from-emerald-700 hover:to-emerald-900"
               >
                 Start your free trial <ArrowRight size={16} />
               </Link>
               <a
                 href="#how"
-                className="inline-flex h-12 items-center justify-center rounded-full border border-rose-200 bg-white px-6 text-sm font-bold text-rose-700 shadow-sm transition-colors hover:bg-rose-50"
+                className="inline-flex h-12 items-center justify-center rounded-full border border-emerald-200 bg-white px-6 text-sm font-bold text-emerald-700 shadow-sm transition-colors hover:bg-emerald-50"
               >
                 See how it works
               </a>
             </div>
             <div className="mt-7 flex flex-wrap items-center gap-2.5 text-xs font-semibold text-gray-500">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
-                <WhatsAppIcon size={15} className="text-[#25D366]" /> WhatsApp
+                <WhatsAppIcon size={15} className="text-emerald-600" /> WhatsApp
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
-                <GmailIcon size={15} className="text-[#EA4335]" /> Gmail & Outlook
+                <GmailIcon size={15} className="text-emerald-600" /> Gmail & Outlook
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
-                <MessageSquare size={15} className="text-rose-500" /> SMS
+                <MessageSquare size={15} className="text-emerald-500" /> SMS
               </span>
               <span className="text-gray-400">14-day trial · No credit card · Cancel anytime</span>
             </div>
@@ -136,16 +136,16 @@ export default function Landing() {
 
           {/* Chat preview */}
           <div className="relative mx-auto w-full max-w-md lg:max-w-none" aria-hidden="true">
-            <div className="halo-float-slow absolute -left-4 top-6 z-10 hidden items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 shadow-lg ring-1 ring-rose-100 sm:flex">
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-[#25D366] text-white"><WhatsAppIcon size={15} /></span>
+            <div className="halo-float-slow absolute -left-4 top-6 z-10 hidden items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 shadow-lg ring-1 ring-emerald-100 sm:flex">
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-600 text-white"><WhatsAppIcon size={15} /></span>
               <span className="text-xs font-bold text-gray-800">New lead in 9 seconds</span>
             </div>
-            <div className="rounded-[28px] border border-rose-100 bg-white p-4 shadow-2xl shadow-rose-900/10 sm:p-5">
+            <div className="rounded-[28px] border border-emerald-100 bg-white p-4 shadow-2xl shadow-emerald-900/10 sm:p-5">
               <div className="mb-4 flex items-center gap-3 border-b border-gray-100 pb-3">
                 <BotLogo size={40} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-gray-900">Halo — your assistant</p>
-                  <p className="flex items-center gap-1.5 text-xs text-rose-600"><span className="h-2 w-2 rounded-full bg-rose-500" /> Online · replies instantly</p>
+                  <p className="flex items-center gap-1.5 text-xs text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Online · replies instantly</p>
                 </div>
               </div>
               <div className="space-y-2.5 text-sm">
@@ -154,7 +154,7 @@ export default function Landing() {
                 <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-gray-100 px-3.5 py-2.5 text-gray-800">Thanks — jane@example.com</div>
                 <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-emerald-600 to-emerald-800 px-3.5 py-2.5 text-white">Perfect. Sending your solar requirements now — and I will follow up tomorrow if you need anything else.</div>
               </div>
-              <p className="mt-4 flex items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+              <p className="mt-4 flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
                 <Check size={14} className="shrink-0" /> Lead qualified · Requirements sent · Follow-up scheduled
               </p>
             </div>
@@ -172,7 +172,7 @@ export default function Landing() {
           <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map((f) => (
               <div key={f.title} className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md sm:p-6">
-                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white shadow-md shadow-rose-500/25">
+                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white shadow-md shadow-emerald-500/25">
                   <f.icon size={20} />
                 </span>
                 <h3 className="mt-4 text-base font-bold text-gray-900">{f.title}</h3>
@@ -184,7 +184,7 @@ export default function Landing() {
       </section>
 
       {/* How it works */}
-      <section id="how" className="scroll-mt-20 bg-rose-50/60">
+      <section id="how" className="scroll-mt-20 bg-emerald-50/60">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
           <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Live in three steps</h2>
           <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -194,7 +194,7 @@ export default function Landing() {
               { step: '3', title: 'Watch leads flow in', text: 'Halo Halo qualifies, sends requirements and follows up automatically, while your team jumps in whenever a human touch wins the deal.' },
             ].map((s) => (
               <div key={s.step} className="rounded-3xl bg-white p-6 shadow-sm">
-                <span className="halo-display grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-emerald-600 to-emerald-800 text-lg font-extrabold text-white shadow-md shadow-rose-500/25">{s.step}</span>
+                <span className="halo-display grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-emerald-600 to-emerald-800 text-lg font-extrabold text-white shadow-md shadow-emerald-500/25">{s.step}</span>
                 <h3 className="mt-4 text-base font-bold text-gray-900">{s.title}</h3>
                 <p className="mt-1.5 break-words text-sm leading-relaxed text-gray-500">{s.text}</p>
               </div>
@@ -218,15 +218,15 @@ export default function Landing() {
                 </p>
                 <ul className="mt-4 flex-1 space-y-2 border-t border-gray-100 pt-4 text-sm text-gray-600">
                   {plan.features.map((f) => (
-                    <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-rose-500" /> {f}</li>
+                    <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-500" /> {f}</li>
                   ))}
                 </ul>
                 <Link
                   to="/register"
                   className={`mt-6 inline-flex h-11 items-center justify-center rounded-full text-sm font-bold transition-all ${
                     plan.name === 'Free Trial'
-                      ? 'border border-rose-200 text-rose-700 hover:bg-rose-50'
-                      : 'bg-gradient-to-r from-emerald-600 to-emerald-800 text-white shadow-md shadow-rose-500/25 hover:from-rose-700 hover:to-rose-900'
+                      ? 'border border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                      : 'bg-gradient-to-r from-emerald-600 to-emerald-800 text-white shadow-md shadow-emerald-500/25 hover:from-emerald-700 hover:to-emerald-900'
                   }`}
                 >
                   {plan.name === 'Free Trial' ? 'Start free trial' : `Choose ${plan.name}`}
@@ -239,17 +239,17 @@ export default function Landing() {
 
       {/* Final CTA */}
       <section className="px-4 pb-16 sm:px-6 sm:pb-20">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[32px] bg-gradient-to-r from-rose-700 via-rose-700 to-rose-900 px-6 py-12 text-center text-white shadow-xl shadow-rose-600/25 sm:px-10">
+        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[32px] bg-gradient-to-r from-emerald-700 via-emerald-700 to-emerald-900 px-6 py-12 text-center text-white shadow-xl shadow-emerald-600/25 sm:px-10">
           <div className="absolute -left-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
           <div className="absolute -bottom-24 -right-10 h-64 w-64 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
           <BotLogo size={64} className="relative mx-auto" />
           <h2 className="halo-display relative mt-5 text-3xl font-extrabold tracking-tight">Your next customer is already messaging.</h2>
-          <p className="relative mx-auto mt-3 max-w-xl text-sm leading-relaxed text-rose-50/90 sm:text-base">
+          <p className="relative mx-auto mt-3 max-w-xl text-sm leading-relaxed text-emerald-50/90 sm:text-base">
             Be the business that answers first — politely, accurately, and around the clock.
           </p>
           <Link
             to="/register"
-            className="relative mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-bold text-rose-700 shadow-lg transition-colors hover:bg-rose-50"
+            className="relative mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-bold text-emerald-700 shadow-lg transition-colors hover:bg-emerald-50"
           >
             <Crown size={16} /> Start free — no card required
           </Link>
@@ -266,10 +266,10 @@ export default function Landing() {
             </div>
           </div>
           <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-gray-500">
-            <Link to="/privacy" className="hover:text-rose-600">Privacy Policy</Link>
-            <Link to="/terms" className="hover:text-rose-600">Terms of Service</Link>
-            <Link to="/login" className="hover:text-rose-600">Sign in</Link>
-            <Link to="/register" className="font-semibold text-rose-600 hover:underline">Start free</Link>
+            <Link to="/privacy" className="hover:text-emerald-600">Privacy Policy</Link>
+            <Link to="/terms" className="hover:text-emerald-600">Terms of Service</Link>
+            <Link to="/login" className="hover:text-emerald-600">Sign in</Link>
+            <Link to="/register" className="font-semibold text-emerald-600 hover:underline">Start free</Link>
           </nav>
         </div>
       </footer>

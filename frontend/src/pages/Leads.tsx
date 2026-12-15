@@ -93,12 +93,12 @@ export default function Leads() {
 
   const statusColor = (s: string) => {
     const colors: Record<string, string> = {
-      new: 'bg-rose-100 text-rose-700', contacted: 'bg-rose-100 text-rose-700',
-      info_collected: 'bg-rose-100 text-rose-700', qualified: 'bg-rose-100 text-rose-700',
-      requirements_sent: 'bg-rose-100 text-rose-700', follow_up: 'bg-rose-100 text-rose-700',
-      interested: 'bg-rose-100 text-rose-700', application: 'bg-rose-100 text-rose-700',
-      acquired: 'bg-rose-100 text-rose-700', not_interested: 'bg-gray-100 text-gray-700',
-      unqualified: 'bg-rose-100 text-rose-700', lost: 'bg-emerald-200 text-rose-800',
+      new: 'bg-emerald-100 text-emerald-700', contacted: 'bg-emerald-100 text-emerald-700',
+      info_collected: 'bg-emerald-100 text-emerald-700', qualified: 'bg-emerald-100 text-emerald-700',
+      requirements_sent: 'bg-emerald-100 text-emerald-700', follow_up: 'bg-emerald-100 text-emerald-700',
+      interested: 'bg-emerald-100 text-emerald-700', application: 'bg-emerald-100 text-emerald-700',
+      acquired: 'bg-emerald-100 text-emerald-700', not_interested: 'bg-gray-100 text-gray-700',
+      unqualified: 'bg-emerald-100 text-emerald-700', lost: 'bg-emerald-200 text-emerald-800',
       opted_out: 'bg-gray-200 text-gray-800',
     };
     return colors[s] || 'bg-gray-100 text-gray-700';
@@ -128,7 +128,7 @@ export default function Leads() {
       </div>
 
       {actionError && (
-        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <span className="min-w-0 break-words">{actionError}</span>
           <button type="button" onClick={() => setActionError('')} className="shrink-0 text-xs font-medium underline">Dismiss</button>
         </div>
@@ -144,7 +144,7 @@ export default function Leads() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search leads..."
-                className="h-10 w-full rounded-lg border border-gray-300 bg-white pl-10 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                className="h-10 w-full rounded-lg border border-gray-300 bg-white pl-10 pr-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
               />
             </div>
             <button
@@ -157,7 +157,7 @@ export default function Leads() {
           <select
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-            className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 sm:w-48"
+            className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 sm:w-48"
           >
             <option value="">All Statuses</option>
             {STATUSES.map(s => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
@@ -250,31 +250,31 @@ export default function Leads() {
                 value={newLead.phone}
                 onChange={(e) => setNewLead({ ...newLead, phone: e.target.value })}
                 required
-                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
               />
               <input
                 placeholder="Full Name"
                 value={newLead.full_name}
                 onChange={(e) => setNewLead({ ...newLead, full_name: e.target.value })}
-                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
               />
               <input
                 placeholder="Email"
                 value={newLead.email}
                 onChange={(e) => setNewLead({ ...newLead, email: e.target.value })}
-                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
               />
               <input
                 placeholder="Location"
                 value={newLead.location}
                 onChange={(e) => setNewLead({ ...newLead, location: e.target.value })}
-                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
               />
               <input
                 placeholder="Product Interest"
                 value={newLead.product_interest}
                 onChange={(e) => setNewLead({ ...newLead, product_interest: e.target.value })}
-                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
               />
               <div className="flex justify-end gap-2 pt-1">
                 <button

@@ -84,7 +84,7 @@ export default function Documents() {
       </div>
 
       {actionError && (
-        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <span className="flex min-w-0 items-start gap-2">
             <XCircle size={16} className="mt-0.5 shrink-0" />
             <span className="min-w-0 break-words">{actionError}</span>
@@ -118,7 +118,7 @@ export default function Documents() {
                           href={d.download_url || d.file_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="break-all font-medium text-rose-600 hover:underline"
+                          className="break-all font-medium text-emerald-600 hover:underline"
                         >
                           {d.name}
                         </a>
@@ -133,7 +133,7 @@ export default function Documents() {
                           type="button"
                           aria-label={`Delete ${d.name}`}
                           onClick={() => deleteDoc(d)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-rose-500 transition-colors hover:bg-rose-50"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-emerald-500 transition-colors hover:bg-emerald-50"
                         >
                           <Trash2 size={16} />
                         </button>

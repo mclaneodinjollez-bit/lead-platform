@@ -253,10 +253,10 @@ router.post('/forgot-password', async (req, res) => {
       const link = `${frontend}/reset-password?token=${rawToken}`;
       const html = `
         <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto;">
-          <h2 style="color: #16a34a;">Reset your Halo Halo password</h2>
+          <h2 style="color: #059669;">Reset your Halo Halo password</h2>
           <p>Hi ${escapeHtml(user.first_name || 'there')},</p>
           <p>We received a request to reset your password. This link is valid for 1 hour:</p>
-          <p><a href="${escapeHtml(link)}" style="display:inline-block;background:#16a34a;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;">Reset password</a></p>
+          <p><a href="${escapeHtml(link)}" style="display:inline-block;background:#059669;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;">Reset password</a></p>
           <p>If you did not request this, ignore this email — your password will not change.</p>
         </div>`;
 
@@ -338,10 +338,10 @@ async function issueEmailVerification(user: { id: string; email: string; first_n
   const link = `${frontend}/api/auth/verify-email?token=${rawToken}`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto;">
-      <h2 style="color: #be6a7a;">Verify your Halo Halo email</h2>
+      <h2 style="color: #059669;">Verify your Halo Halo email</h2>
       <p>Hi ${escapeHtml(user.first_name || 'there')},</p>
       <p>Welcome to Halo Halo. Please confirm this email address to secure your account:</p>
-      <p><a href="${escapeHtml(link)}" style="display:inline-block;background:#be6a7a;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;">Verify my email</a></p>
+      <p><a href="${escapeHtml(link)}" style="display:inline-block;background:#059669;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;">Verify my email</a></p>
       <p>This link is valid for 24 hours. If you did not create a Halo Halo account, ignore this email.</p>
     </div>`;
 
@@ -384,7 +384,7 @@ router.get('/verify-email', async (req, res) => {
       .type('html')
       .send(
         `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Halo Halo</title>
-        <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fdf3f5;color:#431407;font-family:system-ui,sans-serif}main{background:#fff;border:1px solid #f5d7dc;border-radius:16px;padding:28px;width:min(420px,calc(100vw - 32px));text-align:center}h1{font-size:20px}p{color:#57534e;line-height:1.5}a{color:#be123c;font-weight:600}</style></head>
+        <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fdf3f5;color:#431407;font-family:system-ui,sans-serif}main{background:#fff;border:1px solid #f5d7dc;border-radius:16px;padding:28px;width:min(420px,calc(100vw - 32px));text-align:center}h1{font-size:20px}p{color:#57534e;line-height:1.5}a{color:#047857;font-weight:600}</style></head>
         <body><main><h1>${ok ? 'Email verified' : 'Link problem'}</h1><p>${escapeHtml(message)}</p><a href="${escapeHtml(frontend)}/login">Go to sign in</a></main>
         ${ok ? `<script>setTimeout(function(){window.location.href=${JSON.stringify(`${frontend}/login?verified=1`)}},900)</script>` : ''}
         </body></html>`
@@ -651,7 +651,7 @@ function googleResultHtml(ok: boolean, message: string, token?: string): string 
   const title = ok ? 'Signed in' : 'Sign-in problem';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;color:#0f172a;font-family:system-ui,sans-serif}main{width:min(400px,calc(100vw - 32px));background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;text-align:center}h1{font-size:19px;margin:0 0 8px}p{color:#475569;font-size:14px;line-height:1.5;word-break:break-word}a{color:#15803d;font-size:14px}</style></head>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;color:#0f172a;font-family:system-ui,sans-serif}main{width:min(400px,calc(100vw - 32px));background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;text-align:center}h1{font-size:19px;margin:0 0 8px}p{color:#475569;font-size:14px;line-height:1.5;word-break:break-word}a{color:#047857;font-size:14px}</style></head>
 <body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><a href="${escapeHtml(frontend)}/login">Back to sign in</a></main>
 <script>
 (function(){

@@ -11,7 +11,7 @@ const STATUSES = [
   'interested', 'application', 'acquired', 'not_interested', 'unqualified', 'lost', 'opted_out',
 ];
 
-const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
+const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
 function matchesProduct(requirement: any, productText: string): boolean {
@@ -210,9 +210,9 @@ export default function LeadDetail() {
   }
   if (!lead) {
     return (
-      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-sm text-rose-500">
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-sm text-emerald-500">
         <span>{loadError || 'Lead not found'}</span>
-        <button type="button" onClick={() => navigate('/leads')} className="text-sm font-medium text-rose-700 hover:underline">Back to Leads</button>
+        <button type="button" onClick={() => navigate('/leads')} className="text-sm font-medium text-emerald-700 hover:underline">Back to Leads</button>
       </div>
     );
   }
@@ -234,7 +234,7 @@ export default function LeadDetail() {
             type="button"
             onClick={deleteLead}
             disabled={deleting}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 text-xs font-medium text-emerald-600 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trash2 size={14} className="shrink-0" /> {deleting ? 'Deleting...' : 'Delete Lead'}
           </button>
@@ -242,13 +242,13 @@ export default function LeadDetail() {
       </div>
 
       {message && (
-        <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <span className="min-w-0 break-words">{message}</span>
           <button type="button" onClick={() => setMessage('')} className="shrink-0 text-xs font-medium underline">Dismiss</button>
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <span className="min-w-0 break-words">{error}</span>
           <button type="button" onClick={() => setError('')} className="shrink-0 text-xs font-medium underline">Dismiss</button>
         </div>
@@ -261,7 +261,7 @@ export default function LeadDetail() {
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <h2 className="min-w-0 break-words text-lg font-bold text-gray-900 sm:text-xl">{lead.full_name || 'Unnamed Lead'}</h2>
               <span className="inline-flex shrink-0 rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700">{lead.status.replace(/_/g, ' ')}</span>
-              {lead.opted_out && <span className="inline-flex shrink-0 rounded-full bg-rose-100 px-2 py-1 text-xs font-medium text-rose-700">opted out</span>}
+              {lead.opted_out && <span className="inline-flex shrink-0 rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-700">opted out</span>}
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
               <div className="flex items-start gap-3 text-sm">
@@ -346,7 +346,7 @@ export default function LeadDetail() {
                     checked={edit.consent_given}
                     disabled={!canEdit}
                     onChange={(e) => setEdit({ ...edit, consent_given: e.target.checked })}
-                    className="h-4 w-4 rounded border-gray-300 accent-rose-600"
+                    className="h-4 w-4 rounded border-gray-300 accent-emerald-600"
                   />
                   Consent given
                 </label>
@@ -360,7 +360,7 @@ export default function LeadDetail() {
                       opted_out: e.target.checked,
                       status: e.target.checked ? 'opted_out' : (edit.status === 'opted_out' ? 'contacted' : edit.status),
                     })}
-                    className="h-4 w-4 rounded border-gray-300 accent-rose-600"
+                    className="h-4 w-4 rounded border-gray-300 accent-emerald-600"
                   />
                   Opted out (cancels pending follow-ups)
                 </label>
@@ -405,7 +405,7 @@ export default function LeadDetail() {
                         Sent via {r.sent_via} &middot; {new Date(r.sent_at).toLocaleString()}
                       </p>
                     </div>
-                    <span className={`inline-flex shrink-0 self-start whitespace-nowrap rounded px-2 py-1 text-xs font-medium sm:self-center ${r.completed ? 'bg-rose-100 text-rose-700' : 'bg-rose-100 text-rose-700'}`}>
+                    <span className={`inline-flex shrink-0 self-start whitespace-nowrap rounded px-2 py-1 text-xs font-medium sm:self-center ${r.completed ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-100 text-emerald-700'}`}>
                       {r.completed ? 'Completed' : 'Sent'}
                     </span>
                   </div>
@@ -429,13 +429,13 @@ export default function LeadDetail() {
                         {new Date(f.scheduled_at).toLocaleString()} &middot; {f.channel}
                         {f.sent_at ? ` · sent ${new Date(f.sent_at).toLocaleString()}` : ''}
                       </p>
-                      {f.error_message && <p className="mt-1 break-words text-xs text-rose-600">{f.error_message}</p>}
+                      {f.error_message && <p className="mt-1 break-words text-xs text-emerald-600">{f.error_message}</p>}
                     </div>
                     <span className={`inline-flex shrink-0 self-start whitespace-nowrap rounded px-2 py-1 text-xs font-medium sm:self-center ${
-                      f.status === 'sent' ? 'bg-rose-100 text-rose-700' :
-                      f.status === 'pending' ? 'bg-rose-100 text-rose-700' :
-                      f.status === 'processing' ? 'bg-rose-100 text-rose-700' :
-                      f.status === 'cancelled' || f.status === 'skipped' ? 'bg-gray-100 text-gray-700' : 'bg-rose-100 text-rose-700'
+                      f.status === 'sent' ? 'bg-emerald-100 text-emerald-700' :
+                      f.status === 'pending' ? 'bg-emerald-100 text-emerald-700' :
+                      f.status === 'processing' ? 'bg-emerald-100 text-emerald-700' :
+                      f.status === 'cancelled' || f.status === 'skipped' ? 'bg-gray-100 text-gray-700' : 'bg-emerald-100 text-emerald-700'
                     }`}>{f.status}</span>
                   </div>
                 ))}
@@ -452,7 +452,7 @@ export default function LeadDetail() {
           <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1 sm:max-h-[600px]">
             {lead.activities?.map((a: any) => (
               <div key={a.id} className="flex items-start gap-3 border-b border-gray-50 pb-3 text-sm last:border-b-0 last:pb-0">
-                <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+                <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-gray-900">{a.description}</p>
                   <p className="break-words text-xs text-gray-500">{new Date(a.created_at).toLocaleString()}</p>
@@ -494,9 +494,9 @@ export default function LeadDetail() {
             {reqLoading ? (
               <p className="py-8 text-center text-sm text-gray-500">Loading requirements...</p>
             ) : reqError ? (
-              <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{reqError}</div>
+              <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{reqError}</div>
             ) : requirements.length === 0 ? (
-              <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
+              <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
                 There are no active requirements yet. Create one on the Requirements page first.
               </p>
             ) : (
@@ -514,8 +514,8 @@ export default function LeadDetail() {
                     <option value="email">Email{lead.email ? ` (${lead.email})` : ' (no email on lead)'}</option>
                     <option value="both">WhatsApp and Email</option>
                   </select>
-                  {channel !== 'email' && !lead.phone && <p className="mt-1 text-xs text-rose-600">This lead has no phone number.</p>}
-                  {channel !== 'whatsapp' && !lead.email && <p className="mt-1 text-xs text-rose-600">This lead has no email address.</p>}
+                  {channel !== 'email' && !lead.phone && <p className="mt-1 text-xs text-emerald-600">This lead has no phone number.</p>}
+                  {channel !== 'whatsapp' && !lead.email && <p className="mt-1 text-xs text-emerald-600">This lead has no email address.</p>}
                 </div>
 
                 <div className="mb-4">
@@ -524,7 +524,7 @@ export default function LeadDetail() {
                     <button
                       type="button"
                       onClick={() => setSelectedIds(selectedIds.length === requirements.length ? [] : requirements.map((r) => r.id))}
-                      className="text-xs font-medium text-rose-700 hover:underline"
+                      className="text-xs font-medium text-emerald-700 hover:underline"
                     >
                       {selectedIds.length === requirements.length ? 'Clear all' : 'Select all'}
                     </button>
@@ -537,7 +537,7 @@ export default function LeadDetail() {
                           checked={selectedIds.includes(r.id)}
                           onChange={() => toggleRequirement(r.id)}
                           disabled={sending}
-                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block break-words font-medium text-gray-900">{r.title}</span>
@@ -554,7 +554,7 @@ export default function LeadDetail() {
                 </div>
 
                 {sendResult && (
-                  <div className={`mb-4 rounded-lg p-3 text-sm ${sendResult.ok ? 'bg-rose-50 text-rose-800' : 'bg-rose-50 text-rose-700'}`}>
+                  <div className={`mb-4 rounded-lg p-3 text-sm ${sendResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-emerald-50 text-emerald-700'}`}>
                     <p className="flex items-start gap-2 font-medium">
                       {sendResult.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <XCircle size={16} className="mt-0.5 shrink-0" />}
                       <span className="min-w-0 break-words">{sendResult.message}</span>

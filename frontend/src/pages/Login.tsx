@@ -37,7 +37,7 @@ export default function Login() {
     }
   };
 
-  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20';
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
 
   return (
     <AuthShell>
@@ -49,12 +49,12 @@ export default function Login() {
       </div>
 
       {justVerified && (
-        <div role="status" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-800">
+        <div role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
           Email verified successfully — sign in below.
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-600">
+        <div role="alert" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-600">
           {error}
         </div>
       )}
@@ -87,7 +87,7 @@ export default function Login() {
         <div>
           <div className="mb-1 flex items-center justify-between">
             <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">Password</label>
-            <Link to="/forgot-password" className="text-xs font-semibold text-rose-600 hover:underline">
+            <Link to="/forgot-password" className="text-xs font-semibold text-emerald-600 hover:underline">
               Forgot password?
             </Link>
           </div>
@@ -108,22 +108,22 @@ export default function Login() {
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:from-rose-800 hover:to-rose-950 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition-all hover:from-emerald-800 hover:to-emerald-950 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Lock size={15} className="shrink-0" />
           {loading ? 'Signing in...' : 'Sign In'}
         </button>
       </form>
 
-      <div className="mt-6 flex items-start gap-3 rounded-2xl border border-rose-100 bg-rose-50/80 p-4">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-rose-700 shadow-sm">
+      <div className="mt-6 flex items-start gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-emerald-700 shadow-sm">
           <Users size={17} />
         </span>
         <div className="min-w-0 text-left">
-          <p className="text-sm font-semibold text-rose-950">Joining a team?</p>
-          <p className="mt-0.5 break-words text-xs leading-relaxed text-rose-900/65">
+          <p className="text-sm font-semibold text-emerald-950">Joining a team?</p>
+          <p className="mt-0.5 break-words text-xs leading-relaxed text-emerald-900/65">
             If your admin invited you, accept the invitation to set your password and enter your workspace.{' '}
-            <Link to="/accept-invite" className="font-bold text-rose-700 hover:underline">
+            <Link to="/accept-invite" className="font-bold text-emerald-700 hover:underline">
               Accept an invitation →
             </Link>
           </p>
@@ -134,12 +134,12 @@ export default function Login() {
         {needsSetup ? (
           <>
             Setting up Halo Halo for the first time?{' '}
-            <Link to="/register" className="font-semibold text-rose-600 hover:underline">Create the owner account</Link>
+            <Link to="/register" className="font-semibold text-emerald-600 hover:underline">Create the owner account</Link>
           </>
         ) : (
           <>
             New to Halo Halo?{' '}
-            <Link to="/register" className="font-semibold text-rose-600 hover:underline">Create your workspace</Link>
+            <Link to="/register" className="font-semibold text-emerald-600 hover:underline">Create your workspace</Link>
             <span className="mt-1 block text-xs text-gray-400">Team members only need the invitation from your admin.</span>
           </>
         )}

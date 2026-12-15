@@ -24,7 +24,7 @@ function canManageRole(actorRole: string, targetRole: string): boolean {
   return false;
 }
 
-const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
+const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
 export default function Team() {
@@ -264,7 +264,7 @@ export default function Team() {
       </div>
 
       {notice && (
-        <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <span className="flex min-w-0 items-start gap-2">
             <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
             <span className="min-w-0 break-words">{notice}</span>
@@ -273,7 +273,7 @@ export default function Team() {
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="alert" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <span className="flex min-w-0 items-start gap-2">
             <XCircle size={16} className="mt-0.5 shrink-0" />
             <span className="min-w-0 break-words">{error}</span>
@@ -283,9 +283,9 @@ export default function Team() {
       )}
 
       {canInvite && (
-        <div className="mb-5 space-y-4 rounded-xl border border-rose-100 bg-rose-50/50 p-4 shadow-sm sm:p-5">
+        <div className="mb-5 space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 shadow-sm sm:p-5">
           <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-rose-700 shadow-sm">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-emerald-700 shadow-sm">
               <Link2 size={18} />
             </span>
             <div className="min-w-0">
@@ -298,7 +298,7 @@ export default function Team() {
           </div>
 
           {linkError && (
-            <div role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{linkError}</div>
+            <div role="alert" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{linkError}</div>
           )}
 
           <form onSubmit={generateInviteLink} className="flex flex-col gap-2 sm:flex-row">
@@ -315,7 +315,7 @@ export default function Team() {
               value={inviteLinkRole}
               onChange={(e) => setInviteLinkRole(e.target.value)}
               aria-label="Invitation role"
-              className="h-10 w-full shrink-0 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-700 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 sm:w-44"
+              className="h-10 w-full shrink-0 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 sm:w-44"
             >
               {grantable.map((r) => <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>)}
             </select>
@@ -329,14 +329,14 @@ export default function Team() {
           </form>
 
           {generatedLink && (
-            <div className="rounded-xl border border-rose-200 bg-white p-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-rose-700">Share this link (shown once)</p>
+            <div className="rounded-xl border border-emerald-200 bg-white p-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-700">Share this link (shown once)</p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input readOnly value={generatedLink} aria-label="Invitation link" className={`${inputClass} min-w-0 flex-1 bg-gray-50 font-mono text-xs`} onFocus={(e) => e.currentTarget.select()} />
                 <button
                   type="button"
                   onClick={copyGeneratedLink}
-                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-rose-600 bg-white px-3 text-sm font-medium text-rose-700 hover:bg-rose-50"
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-600 bg-white px-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
                 >
                   <Copy size={14} className="shrink-0" /> {linkCopied ? 'Copied!' : 'Copy link'}
                 </button>
@@ -346,13 +346,13 @@ export default function Team() {
           )}
 
           {invitations.length > 0 && (
-            <ul className="divide-y divide-rose-100 rounded-xl border border-rose-100 bg-white">
+            <ul className="divide-y divide-emerald-100 rounded-xl border border-emerald-100 bg-white">
               {invitations.map((inv) => (
                 <li key={inv.id} className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 text-sm">
                   <span className="min-w-0 flex-1 break-words font-medium text-gray-800">{inv.email}</span>
-                  <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">{ROLE_LABELS[inv.role] || inv.role}</span>
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">{ROLE_LABELS[inv.role] || inv.role}</span>
                   <span className="text-xs text-gray-400">Expires {new Date(inv.expires_at).toLocaleDateString()}</span>
-                  <button type="button" onClick={() => revokeInvitation(inv)} className="text-xs font-semibold text-rose-600 hover:underline">
+                  <button type="button" onClick={() => revokeInvitation(inv)} className="text-xs font-semibold text-emerald-600 hover:underline">
                     Revoke
                   </button>
                 </li>
@@ -401,7 +401,7 @@ export default function Team() {
                             value={m.role}
                             disabled={busy}
                             onChange={(e) => changeRole(m, e.target.value)}
-                            className="h-9 rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-700 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:opacity-50"
+                            className="h-9 rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:opacity-50"
                           >
                             {roleChoices.map((r) => (
                               <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>
@@ -414,7 +414,7 @@ export default function Team() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${m.is_active ? 'bg-rose-100 text-rose-700' : 'bg-gray-200 text-gray-600'}`}>
+                        <span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${m.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}`}>
                           {m.is_active ? 'Active' : 'Inactive'}
                         </span>
                       </td>
@@ -433,7 +433,7 @@ export default function Team() {
                                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg border bg-white px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                                   m.is_active
                                     ? 'border-gray-300 text-gray-700 hover:bg-gray-50'
-                                    : 'border-rose-300 text-rose-700 hover:bg-rose-50'
+                                    : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
                                 }`}
                               >
                                 <Power size={13} className="shrink-0" /> {m.is_active ? 'Deactivate' : 'Reactivate'}
@@ -454,7 +454,7 @@ export default function Team() {
                                 disabled={busy}
                                 title="Delete member"
                                 aria-label={`Delete ${m.first_name} ${m.last_name}`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-white text-emerald-600 transition-colors hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Trash2 size={14} className="shrink-0" />
                               </button>
@@ -503,7 +503,7 @@ export default function Team() {
             </div>
 
             {inviteError && (
-              <div role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{inviteError}</div>
+              <div role="alert" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{inviteError}</div>
             )}
 
             <form onSubmit={submitInvite} className="space-y-4">
@@ -633,7 +633,7 @@ export default function Team() {
               </button>
             </div>
             {passwordError && (
-              <div role="alert" className="mb-4 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-700">{passwordError}</div>
+              <div role="alert" className="mb-4 rounded-lg bg-emerald-50 p-2.5 text-sm text-emerald-700">{passwordError}</div>
             )}
             <form onSubmit={submitPassword} className="space-y-4">
               <div>

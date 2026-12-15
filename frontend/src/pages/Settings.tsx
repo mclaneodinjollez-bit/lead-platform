@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import IntegrationSetup from '../components/IntegrationSetup';
 import { Save, CheckCircle2, XCircle } from 'lucide-react';
 
-const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 disabled:bg-gray-50 disabled:text-gray-500';
+const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-gray-50 disabled:text-gray-500';
 const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 const cardClass = 'w-full max-w-2xl space-y-4 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6';
 const saveButtonClass = 'inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50';
@@ -109,7 +109,7 @@ export default function Settings() {
     return <div className="flex min-h-[40vh] items-center justify-center text-sm text-gray-500">Loading...</div>;
   }
   if (loadError) {
-    return <div role="alert" className="flex min-h-[40vh] items-center justify-center text-sm text-rose-600">{loadError}</div>;
+    return <div role="alert" className="flex min-h-[40vh] items-center justify-center text-sm text-emerald-600">{loadError}</div>;
   }
 
   const tabs = [
@@ -139,18 +139,18 @@ export default function Settings() {
       <h1 className="mb-5 text-xl font-bold tracking-tight text-gray-900 sm:mb-6 sm:text-2xl">Settings</h1>
 
       {!canEdit && (
-        <div className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
+        <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
           You can view these settings, but only an administrator can change them.
         </div>
       )}
       {notice && (
-        <div role="status" className="mb-4 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="status" className="mb-4 flex items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{notice}</span>
         </div>
       )}
       {saveError && (
-        <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
+        <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
           <XCircle size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{saveError}</span>
         </div>
@@ -170,7 +170,7 @@ export default function Settings() {
             onClick={() => { setActiveTab(t.id); setNotice(''); setSaveError(''); }}
             className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors sm:px-4 ${
               activeTab === t.id
-                ? 'border-rose-600 text-rose-600'
+                ? 'border-emerald-600 text-emerald-600'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -228,7 +228,7 @@ export default function Settings() {
             <input
               id="tenant-color"
               type="color"
-              value={tenant.primary_color || '#25D366'}
+              value={tenant.primary_color || '#059669'}
               disabled={!canEdit}
               onChange={(e) => setTenant({ ...tenant, primary_color: e.target.value })}
               className="h-10 w-20 cursor-pointer rounded-lg border border-gray-300 bg-white p-1 disabled:cursor-not-allowed disabled:opacity-50"
@@ -259,7 +259,7 @@ export default function Settings() {
               follow-ups. The lead can reply START to opt back in. (Assistant personality and behaviour now live in
               the AI Assistant studio.)
             </p>
-            <Link to="/assistant" className="mt-2 inline-block text-xs font-semibold text-rose-600 hover:underline">
+            <Link to="/assistant" className="mt-2 inline-block text-xs font-semibold text-emerald-600 hover:underline">
               Open AI Assistant studio →
             </Link>
           </div>
@@ -272,7 +272,7 @@ export default function Settings() {
               <ul className="mt-3 space-y-3">
                 {readinessRows.map((row: any) => (
                   <li key={row.label} className="flex items-start gap-3">
-                    <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${row.enabled ? 'bg-rose-50 text-rose-700' : 'bg-rose-50 text-rose-700'}`}>
+                    <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${row.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-emerald-50 text-emerald-700'}`}>
                       {row.enabled ? 'Enabled' : 'Not set'}
                     </span>
                     <span className="min-w-0">
@@ -375,7 +375,7 @@ export default function Settings() {
               checked={rules.stop_on_reply !== false}
               disabled={!canEdit}
               onChange={(e) => updateRules({ stop_on_reply: e.target.checked })}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-rose-600"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 accent-emerald-600"
             />
             <span>
               <span className="block font-medium text-gray-900">Stop follow-ups when the lead replies</span>

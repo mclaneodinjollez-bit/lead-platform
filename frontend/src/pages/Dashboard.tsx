@@ -44,28 +44,28 @@ export default function Dashboard() {
   }
   if (!stats) {
     return (
-      <div className="flex min-h-[40vh] items-center justify-center text-sm text-rose-500">
+      <div className="flex min-h-[40vh] items-center justify-center text-sm text-emerald-500">
         Failed to load
       </div>
     );
   }
 
   const statCards = [
-    { label: 'Total Leads', value: stats.totalLeads, icon: Users, color: 'bg-rose-500' },
-    { label: 'New Today', value: stats.newToday, icon: TrendingUp, color: 'bg-rose-500' },
-    { label: 'Qualified', value: stats.qualified, icon: Target, color: 'bg-rose-500' },
-    { label: 'Active Prospects', value: stats.activeProspects, icon: Activity, color: 'bg-rose-500' },
-    { label: 'Follow-ups Due', value: stats.followupsDue, icon: Calendar, color: 'bg-rose-500' },
-    { label: 'Acquired', value: stats.acquired, icon: Users, color: 'bg-rose-500' },
-    { label: 'Lost', value: stats.lost, icon: UserX, color: 'bg-rose-500' },
-    { label: 'Conversion Rate', value: `${stats.conversionRate}%`, icon: TrendingUp, color: 'bg-rose-500' },
+    { label: 'Total Leads', value: stats.totalLeads, icon: Users, color: 'bg-emerald-500' },
+    { label: 'New Today', value: stats.newToday, icon: TrendingUp, color: 'bg-emerald-500' },
+    { label: 'Qualified', value: stats.qualified, icon: Target, color: 'bg-emerald-500' },
+    { label: 'Active Prospects', value: stats.activeProspects, icon: Activity, color: 'bg-emerald-500' },
+    { label: 'Follow-ups Due', value: stats.followupsDue, icon: Calendar, color: 'bg-emerald-500' },
+    { label: 'Acquired', value: stats.acquired, icon: Users, color: 'bg-emerald-500' },
+    { label: 'Lost', value: stats.lost, icon: UserX, color: 'bg-emerald-500' },
+    { label: 'Conversion Rate', value: `${stats.conversionRate}%`, icon: TrendingUp, color: 'bg-emerald-500' },
     { label: 'WhatsApp Chats', value: stats.whatsappConversations, icon: MessageSquare, color: 'bg-emerald-600' },
     { label: 'Emails Today', value: stats.emailActivityToday, icon: Mail, color: 'bg-gray-500' },
   ];
 
   return (
     <div className="min-w-0">
-      <div className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-to-r from-rose-900 via-rose-700 to-rose-900 p-5 text-white shadow-lg shadow-rose-600/20 sm:mb-6 sm:p-6">
+      <div className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-900 via-emerald-700 to-emerald-900 p-5 text-white shadow-lg shadow-emerald-600/20 sm:mb-6 sm:p-6">
         <div className="absolute -right-10 -top-14 h-44 w-44 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
         <div className="relative flex items-center gap-4">
           <BotLogo size={58} className="shrink-0 drop-shadow-lg" />
@@ -73,12 +73,12 @@ export default function Dashboard() {
             <h1 className="halo-display truncate text-xl font-extrabold tracking-tight text-white sm:text-2xl">
               Welcome{user?.firstName ? `, ${user.firstName}` : ''} to Halo Halo
             </h1>
-            <p className="mt-1 break-words text-sm text-rose-50/85">
+            <p className="mt-1 break-words text-sm text-emerald-50/85">
               Your assistant is qualifying leads and following up automatically. Here is what is happening today.
             </p>
           </div>
           <div className="hidden shrink-0 flex-col gap-2 sm:flex">
-            <Link to="/assistant" className="rounded-full bg-white px-4 py-2 text-center text-xs font-bold text-rose-800 shadow-sm transition-colors hover:bg-rose-50">
+            <Link to="/assistant" className="rounded-full bg-white px-4 py-2 text-center text-xs font-bold text-emerald-800 shadow-sm transition-colors hover:bg-emerald-50">
               Open AI Assistant
             </Link>
             <Link to="/knowledge" className="rounded-full bg-white/15 px-4 py-2 text-center text-xs font-bold text-white ring-1 ring-inset ring-white/30 transition-colors hover:bg-white/25">
@@ -115,7 +115,7 @@ export default function Dashboard() {
                 <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                 <YAxis />
                 <Tooltip />
-                <Line type="monotone" dataKey="count" stroke="#BE123C" strokeWidth={2} isAnimationActive={false} />
+                <Line type="monotone" dataKey="count" stroke="#059669" strokeWidth={2} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -130,7 +130,7 @@ export default function Dashboard() {
                 <XAxis dataKey="status" tick={{ fontSize: 10 }} angle={-30} textAnchor="end" height={60} />
                 <YAxis />
                 <Tooltip />
-                <Bar dataKey="count" fill="#BE123C" isAnimationActive={false} />
+                <Bar dataKey="count" fill="#059669" isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -144,7 +144,7 @@ export default function Dashboard() {
           <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
             {stats.recentActivity.map((a: any) => (
               <div key={a.id} className="flex items-start gap-3 text-sm">
-                <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+                <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-gray-900">{a.description}</p>
                   <p className="break-words text-xs text-gray-500">
@@ -177,8 +177,8 @@ export default function Dashboard() {
                     <td className="whitespace-nowrap py-2.5 pr-3 text-gray-900">{t.first_name} {t.last_name}</td>
                     <td className="whitespace-nowrap py-2.5 pr-3 text-gray-500">{t.role}</td>
                     <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-gray-900">{t.total_leads}</td>
-                    <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-rose-600">{t.acquired}</td>
-                    <td className="whitespace-nowrap py-2.5 tabular-nums text-rose-600">{t.lost}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-emerald-600">{t.acquired}</td>
+                    <td className="whitespace-nowrap py-2.5 tabular-nums text-emerald-600">{t.lost}</td>
                   </tr>
                 ))}
               </tbody>
