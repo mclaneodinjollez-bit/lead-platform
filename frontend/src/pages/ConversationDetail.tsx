@@ -10,12 +10,17 @@ export default function ConversationDetail() {
   const [conv, setConv] = useState<any>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
 
   const fetchMessages = async () => {
     try {
       const res = await api.get(`/conversations/${id}/messages`);
-      setMessages(res.data);
+      setMessages((prev) => {
+        const next = Array.isArray(res.data) ? res.data : [];
+        // The chat polls every few seconds; keep the previous array when nothing
+        // changed so React does not re-render and the scroll position stays put.
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
     } catch (e) {
       console.error(e);
     }
@@ -38,9 +43,16 @@ export default function ConversationDetail() {
     return () => clearInterval(interval);
   }, [id]);
 
+  const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
+  const lastMessageCount = messages.length;
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    // Only scroll the message pane (never the page) and only when a message
+    // actually arrives, so polling does not cause constant movement.
+    el.scrollTop = el.scrollHeight;
+  }, [lastMessageId, lastMessageCount]);
 
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,39 +70,58 @@ export default function ConversationDetail() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)]">
-      <div className="flex items-center gap-3 mb-4">
-        <button onClick={() => navigate('/conversations')} className="text-gray-600 hover:text-gray-900">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="mb-3 flex shrink-0 items-center gap-2 sm:mb-4 sm:gap-3">
+        <button
+          type="button"
+          onClick={() => navigate('/conversations')}
+          aria-label="Back to conversations"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+        >
           <ArrowLeft size={20} />
         </button>
-        <h2 className="text-lg font-semibold">{conv?.full_name || conv?.phone || 'Conversation'}</h2>
-        {conv && <span className="text-sm text-gray-500">{conv.phone}</span>}
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h2 className="truncate text-base font-semibold text-gray-900 sm:text-lg">
+            {conv?.full_name || conv?.phone || 'Conversation'}
+          </h2>
+          {conv && <span className="truncate text-sm text-gray-500">{conv.phone}</span>}
+        </div>
       </div>
 
-      <div className="flex-1 bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
-        <div className="flex-1 overflow-auto p-4 space-y-3">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+        <div
+          ref={messagesContainerRef}
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-4"
+        >
           {messages.map((m) => (
             <div key={m.id} className={`flex ${m.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[70%] px-4 py-2 rounded-2xl text-sm ${
+              <div className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-sm sm:max-w-[70%] sm:px-4 ${
                 m.direction === 'outbound'
-                  ? 'bg-green-600 text-white rounded-br-md'
-                  : 'bg-gray-100 text-gray-900 rounded-bl-md'
+                  ? 'rounded-br-md bg-green-600 text-white'
+                  : 'rounded-bl-md bg-gray-100 text-gray-900'
               }`}>
-                <p>{m.content}</p>
-                <p className={`text-xs mt-1 ${m.direction === 'outbound' ? 'text-green-100' : 'text-gray-400'}`}>
+                <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                <p className={`mt-1 text-[11px] sm:text-xs ${m.direction === 'outbound' ? 'text-green-100' : 'text-gray-400'}`}>
                   {m.sent_by} &middot; {new Date(m.created_at).toLocaleTimeString()}
                 </p>
               </div>
             </div>
           ))}
-          <div ref={messagesEndRef} />
         </div>
 
-        <form onSubmit={sendMessage} className="p-4 border-t flex gap-2">
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message..."
-            className="flex-1 px-4 py-2 border border-gray-300 rounded-full text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent" />
-          <button type="submit" disabled={sending || !text.trim()}
-            className="px-4 py-2 bg-green-600 text-white rounded-full text-sm hover:bg-green-700 disabled:opacity-50">
+        <form onSubmit={sendMessage} className="flex shrink-0 items-center gap-2 border-t border-gray-100 p-3 sm:p-4">
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Type a message..."
+            className="h-10 min-w-0 flex-1 rounded-full border border-gray-300 bg-white px-4 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20"
+          />
+          <button
+            type="submit"
+            disabled={sending || !text.trim()}
+            aria-label="Send message"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-600 text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
             <Send size={16} />
           </button>
         </form>

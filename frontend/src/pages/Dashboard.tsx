@@ -31,8 +31,20 @@ export default function Dashboard() {
     }).catch(() => setLoading(false));
   }, []);
 
-  if (loading) return <div className="text-center py-20">Loading dashboard...</div>;
-  if (!stats) return <div className="text-center py-20 text-red-500">Failed to load</div>;
+  if (loading) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center text-sm text-gray-500">
+        Loading dashboard...
+      </div>
+    );
+  }
+  if (!stats) {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center text-sm text-red-500">
+        Failed to load
+      </div>
+    );
+  }
 
   const statCards = [
     { label: 'Total Leads', value: stats.totalLeads, icon: Users, color: 'bg-blue-500' },
@@ -48,92 +60,100 @@ export default function Dashboard() {
   ];
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Dashboard</h1>
+    <div className="min-w-0">
+      <h1 className="mb-5 text-xl font-bold tracking-tight text-gray-900 sm:mb-6 sm:text-2xl">Dashboard</h1>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:mb-6 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5">
         {statCards.map((card) => (
-          <div key={card.label} className="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-gray-500 uppercase">{card.label}</span>
-              <div className={`${card.color} p-1.5 rounded-lg`}>
-                <card.icon className="w-4 h-4 text-white" />
+          <div key={card.label} className="min-w-0 rounded-xl border border-gray-100 bg-white p-3.5 shadow-sm sm:p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-[11px] font-medium uppercase tracking-wide text-gray-500 sm:text-xs">
+                {card.label}
+              </span>
+              <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${card.color}`}>
+                <card.icon className="h-4 w-4 text-white" />
               </div>
             </div>
-            <p className="text-2xl font-bold text-gray-900">{card.value}</p>
+            <p className="truncate text-xl font-bold tabular-nums text-gray-900 sm:text-2xl">{card.value}</p>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+      <div className="mb-5 grid grid-cols-1 gap-4 sm:mb-6 sm:gap-6 lg:grid-cols-2">
         {/* Leads over time */}
-        <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
-          <h2 className="text-lg font-semibold mb-4">Leads Over Time (30 days)</h2>
-          <ResponsiveContainer width="100%" height={250}>
-            <LineChart data={stats.leadsOverTime.map(d => ({ date: d.date, count: parseInt(d.count) }))}>
-              <XAxis dataKey="date" tick={{ fontSize: 10 }} />
-              <YAxis />
-              <Tooltip />
-              <Line type="monotone" dataKey="count" stroke="#25D366" strokeWidth={2} />
-            </LineChart>
-          </ResponsiveContainer>
+        <div className="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="mb-4 text-base font-semibold text-gray-900 sm:text-lg">Leads Over Time (30 days)</h2>
+          <div className="h-[240px] w-full min-w-0 sm:h-[250px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={stats.leadsOverTime.map(d => ({ date: d.date, count: parseInt(d.count) }))}>
+                <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                <YAxis />
+                <Tooltip />
+                <Line type="monotone" dataKey="count" stroke="#25D366" strokeWidth={2} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
         </div>
 
         {/* Status distribution */}
-        <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
-          <h2 className="text-lg font-semibold mb-4">Lead Status Distribution</h2>
-          <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={stats.statusDistribution.map(d => ({ status: d.status, count: parseInt(d.count) }))}>
-              <XAxis dataKey="status" tick={{ fontSize: 10 }} angle={-30} textAnchor="end" height={60} />
-              <YAxis />
-              <Tooltip />
-              <Bar dataKey="count" fill="#25D366" />
-            </BarChart>
-          </ResponsiveContainer>
+        <div className="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="mb-4 text-base font-semibold text-gray-900 sm:text-lg">Lead Status Distribution</h2>
+          <div className="h-[240px] w-full min-w-0 sm:h-[250px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={stats.statusDistribution.map(d => ({ status: d.status, count: parseInt(d.count) }))}>
+                <XAxis dataKey="status" tick={{ fontSize: 10 }} angle={-30} textAnchor="end" height={60} />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="count" fill="#25D366" isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         {/* Recent activity */}
-        <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
-          <h2 className="text-lg font-semibold mb-4">Recent Activity</h2>
-          <div className="space-y-3 max-h-80 overflow-auto">
+        <div className="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="mb-4 text-base font-semibold text-gray-900 sm:text-lg">Recent Activity</h2>
+          <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
             {stats.recentActivity.map((a: any) => (
               <div key={a.id} className="flex items-start gap-3 text-sm">
-                <div className="w-2 h-2 rounded-full bg-green-500 mt-1.5 flex-shrink-0" />
-                <div>
-                  <p className="text-gray-900">{a.description}</p>
-                  <p className="text-xs text-gray-500">{a.full_name || a.phone} &middot; {new Date(a.created_at).toLocaleString()}</p>
+                <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-green-500" />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-gray-900">{a.description}</p>
+                  <p className="break-words text-xs text-gray-500">
+                    {a.full_name || a.phone} &middot; {new Date(a.created_at).toLocaleString()}
+                  </p>
                 </div>
               </div>
             ))}
-            {stats.recentActivity.length === 0 && <p className="text-gray-400 text-sm">No recent activity</p>}
+            {stats.recentActivity.length === 0 && <p className="text-sm text-gray-400">No recent activity</p>}
           </div>
         </div>
 
         {/* Team performance */}
-        <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
-          <h2 className="text-lg font-semibold mb-4">Team Performance</h2>
-          <div className="overflow-auto">
-            <table className="w-full text-sm">
+        <div className="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+          <h2 className="mb-4 text-base font-semibold text-gray-900 sm:text-lg">Team Performance</h2>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[420px] text-sm">
               <thead>
-                <tr className="text-left text-gray-500 border-b">
-                  <th className="pb-2">Name</th>
-                  <th className="pb-2">Role</th>
-                  <th className="pb-2">Leads</th>
-                  <th className="pb-2">Acquired</th>
-                  <th className="pb-2">Lost</th>
+                <tr className="border-b border-gray-100 text-left text-gray-500">
+                  <th className="whitespace-nowrap pb-2 pr-3 font-medium">Name</th>
+                  <th className="whitespace-nowrap pb-2 pr-3 font-medium">Role</th>
+                  <th className="whitespace-nowrap pb-2 pr-3 font-medium">Leads</th>
+                  <th className="whitespace-nowrap pb-2 pr-3 font-medium">Acquired</th>
+                  <th className="whitespace-nowrap pb-2 font-medium">Lost</th>
                 </tr>
               </thead>
               <tbody>
                 {stats.teamPerformance.map((t: any) => (
-                  <tr key={t.id} className="border-b border-gray-50">
-                    <td className="py-2">{t.first_name} {t.last_name}</td>
-                    <td className="py-2 text-gray-500">{t.role}</td>
-                    <td className="py-2">{t.total_leads}</td>
-                    <td className="py-2 text-green-600">{t.acquired}</td>
-                    <td className="py-2 text-red-600">{t.lost}</td>
+                  <tr key={t.id} className="border-b border-gray-50 last:border-b-0">
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-gray-900">{t.first_name} {t.last_name}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-gray-500">{t.role}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-gray-900">{t.total_leads}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-green-600">{t.acquired}</td>
+                    <td className="whitespace-nowrap py-2.5 tabular-nums text-red-600">{t.lost}</td>
                   </tr>
                 ))}
               </tbody>

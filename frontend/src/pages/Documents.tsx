@@ -44,51 +44,62 @@ export default function Documents() {
   };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Documents</h1>
-        <label className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 cursor-pointer">
-          <Upload size={16} /> {uploading ? 'Uploading...' : 'Upload'}
+    <div className="min-w-0">
+      <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Documents</h1>
+        <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700">
+          <Upload size={16} className="shrink-0" /> {uploading ? 'Uploading...' : 'Upload'}
           <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} />
         </label>
       </div>
 
       {loading ? (
-        <div className="text-center py-10 text-gray-400">Loading...</div>
+        <div className="flex min-h-[30vh] items-center justify-center text-sm text-gray-400">Loading...</div>
       ) : (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">Name</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">Type</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">Size</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">Uploaded</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-500">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {docs.map((d) => (
-                <tr key={d.id} className="border-b border-gray-50 hover:bg-gray-50">
-                  <td className="px-4 py-3 flex items-center gap-2">
-                    <File size={16} className="text-gray-400" />
-                    <a href={d.file_url} target="_blank" rel="noopener noreferrer" className="text-green-600 hover:underline">{d.name}</a>
-                  </td>
-                  <td className="px-4 py-3 text-gray-500">{d.mime_type}</td>
-                  <td className="px-4 py-3 text-gray-500">{formatSize(d.file_size)}</td>
-                  <td className="px-4 py-3 text-gray-500">{new Date(d.created_at).toLocaleDateString()}</td>
-                  <td className="px-4 py-3 text-right">
-                    <button onClick={() => deleteDoc(d.id)} className="p-1.5 hover:bg-red-50 rounded text-red-500">
-                      <Trash2 size={16} />
-                    </button>
-                  </td>
+        <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="border-b border-gray-100 bg-gray-50">
+                <tr>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">Name</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">Type</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">Size</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">Uploaded</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-medium text-gray-500">Actions</th>
                 </tr>
-              ))}
-              {docs.length === 0 && (
-                <tr><td colSpan={5} className="text-center py-10 text-gray-400">No documents uploaded</td></tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {docs.map((d) => (
+                  <tr key={d.id} className="border-b border-gray-50 last:border-b-0 hover:bg-gray-50">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <File size={16} className="shrink-0 text-gray-400" />
+                        <a href={d.file_url} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-green-600 hover:underline">
+                          {d.name}
+                        </a>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-500">{d.mime_type}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-500">{formatSize(d.file_size)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-500">{new Date(d.created_at).toLocaleDateString()}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        aria-label="Delete document"
+                        onClick={() => deleteDoc(d.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-red-500 transition-colors hover:bg-red-50"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {docs.length === 0 && (
+                  <tr><td colSpan={5} className="px-4 py-10 text-center text-gray-400">No documents uploaded</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

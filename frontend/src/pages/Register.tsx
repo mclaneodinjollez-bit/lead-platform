@@ -28,50 +28,101 @@ export default function Register() {
 
   const update = (key: string, value: string) => setForm(prev => ({ ...prev, [key]: value }));
 
+  const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20';
+  const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-green-100">
-      <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md">
-        <div className="text-center mb-8">
-          <MessageSquare className="w-12 h-12 text-green-600 mx-auto mb-4" />
+    <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-gradient-to-br from-green-50 to-green-100 px-4 py-8 sm:px-6 sm:py-12">
+      <div className="w-full max-w-md rounded-2xl border border-green-100 bg-white p-6 shadow-xl sm:p-8">
+        <div className="mb-8 text-center">
+          <div className="mb-5 inline-flex items-center gap-2.5">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-600 text-white shadow-sm">
+              <MessageSquare size={22} strokeWidth={2.4} />
+            </span>
+            <span className="text-xl font-bold tracking-tight text-gray-900">Lead Platform</span>
+          </div>
           <h1 className="text-2xl font-bold text-gray-900">Create Account</h1>
-          <p className="text-gray-500 mt-2">Set up your business</p>
+          <p className="mt-2 text-sm text-gray-500">Set up your business</p>
         </div>
-        {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-4 text-sm">{error}</div>}
+
+        {error && (
+          <div role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">First Name</label>
-              <input value={form.firstName} onChange={(e) => update('firstName', e.target.value)} required
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
+              <label htmlFor="register-first-name" className={labelClass}>First Name</label>
+              <input
+                id="register-first-name"
+                autoComplete="given-name"
+                value={form.firstName}
+                onChange={(e) => update('firstName', e.target.value)}
+                required
+                className={inputClass}
+              />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
-              <input value={form.lastName} onChange={(e) => update('lastName', e.target.value)} required
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
+              <label htmlFor="register-last-name" className={labelClass}>Last Name</label>
+              <input
+                id="register-last-name"
+                autoComplete="family-name"
+                value={form.lastName}
+                onChange={(e) => update('lastName', e.target.value)}
+                required
+                className={inputClass}
+              />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <input type="email" value={form.email} onChange={(e) => update('email', e.target.value)} required
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
+            <label htmlFor="register-email" className={labelClass}>Email</label>
+            <input
+              id="register-email"
+              type="email"
+              autoComplete="email"
+              value={form.email}
+              onChange={(e) => update('email', e.target.value)}
+              required
+              className={inputClass}
+            />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-            <input type="password" value={form.password} onChange={(e) => update('password', e.target.value)} required minLength={8}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
+            <label htmlFor="register-password" className={labelClass}>Password</label>
+            <input
+              id="register-password"
+              type="password"
+              autoComplete="new-password"
+              value={form.password}
+              onChange={(e) => update('password', e.target.value)}
+              required
+              minLength={8}
+              className={inputClass}
+            />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Business Name</label>
-            <input value={form.businessName} onChange={(e) => update('businessName', e.target.value)} required
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
+            <label htmlFor="register-business-name" className={labelClass}>Business Name</label>
+            <input
+              id="register-business-name"
+              autoComplete="organization"
+              value={form.businessName}
+              onChange={(e) => update('businessName', e.target.value)}
+              required
+              className={inputClass}
+            />
           </div>
-          <button type="submit" disabled={loading}
-            className="w-full bg-green-600 text-white py-2 rounded-lg font-medium hover:bg-green-700 disabled:opacity-50">
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-green-600 py-2.5 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:opacity-50"
+          >
             {loading ? 'Creating...' : 'Create Account'}
           </button>
         </form>
-        <p className="text-center mt-6 text-sm text-gray-500">
-          Already have an account? <Link to="/login" className="text-green-600 hover:underline">Sign In</Link>
+
+        <p className="mt-6 text-center text-sm text-gray-500">
+          Already have an account? <Link to="/login" className="font-medium text-green-600 hover:underline">Sign In</Link>
         </p>
       </div>
     </div>

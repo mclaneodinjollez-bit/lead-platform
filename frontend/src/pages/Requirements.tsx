@@ -53,67 +53,105 @@ export default function Requirements() {
     return <FileText size={16} />;
   };
 
+  const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20';
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Requirements</h1>
-        <button onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
-          <Plus size={16} /> New Requirement
+    <div className="min-w-0">
+      <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Requirements</h1>
+        <button
+          onClick={() => setShowCreate(true)}
+          className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700"
+        >
+          <Plus size={16} className="shrink-0" /> New Requirement
         </button>
       </div>
 
       {loading ? (
-        <div className="text-center py-10 text-gray-400">Loading...</div>
+        <div className="flex min-h-[30vh] items-center justify-center text-sm text-gray-400">Loading...</div>
+      ) : reqs.length === 0 ? (
+        <div className="rounded-xl border border-gray-100 bg-white px-4 py-12 text-center text-sm text-gray-400 shadow-sm">
+          No requirements yet
+        </div>
       ) : (
         <div className="grid gap-4">
           {reqs.map((r) => (
-            <div key={r.id} className="bg-white rounded-xl shadow-sm p-5 border border-gray-100">
-              <div className="flex items-start justify-between">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 bg-green-50 rounded-lg text-green-600">
+            <div key={r.id} className="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div className="shrink-0 rounded-lg bg-green-50 p-2 text-green-600">
                     {categoryIcon(r.category)}
                   </div>
-                  <div>
-                    <h3 className="font-semibold text-gray-900">{r.title}</h3>
-                    <p className="text-sm text-gray-500 mt-1">{r.description}</p>
-                    <div className="flex gap-3 mt-2 text-xs text-gray-400">
-                      <span>Category: {r.category}</span>
-                      {r.file_name && <span>File: {r.file_name}</span>}
-                      {r.external_link && <span>Link: {r.external_link}</span>}
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words font-semibold text-gray-900">{r.title}</h3>
+                    <p className="mt-1 break-words text-sm text-gray-500">{r.description}</p>
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-400">
+                      <span className="break-words">Category: {r.category}</span>
+                      {r.file_name && <span className="break-words">File: {r.file_name}</span>}
+                      {r.external_link && <span className="break-all">Link: {r.external_link}</span>}
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <label className="cursor-pointer p-2 hover:bg-gray-100 rounded-lg text-gray-500">
+                <div className="flex shrink-0 items-center justify-end gap-1 self-end sm:self-auto">
+                  <label className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100">
                     <Upload size={16} />
-                    <input type="file" className="hidden" onChange={(e) => {
-                      if (e.target.files?.[0]) uploadFile(r.id, e.target.files[0]);
-                    }} />
+                    <input
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files?.[0]) uploadFile(r.id, e.target.files[0]);
+                      }}
+                    />
                   </label>
-                  <button onClick={() => deleteReq(r.id)} className="p-2 hover:bg-red-50 rounded-lg text-red-500">
+                  <button
+                    type="button"
+                    aria-label="Delete requirement"
+                    onClick={() => deleteReq(r.id)}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-red-500 transition-colors hover:bg-red-50"
+                  >
                     <Trash2 size={16} />
                   </button>
                 </div>
               </div>
-              {uploading === r.id && <p className="text-xs text-blue-500 mt-2">Uploading...</p>}
+              {uploading === r.id && <p className="mt-2 text-xs text-blue-500">Uploading...</p>}
             </div>
           ))}
-          {reqs.length === 0 && <p className="text-center py-10 text-gray-400">No requirements yet</p>}
         </div>
       )}
 
       {showCreate && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 w-full max-w-md">
-            <h2 className="text-lg font-bold mb-4">New Requirement</h2>
-            <form onSubmit={createReq} className="space-y-4">
-              <input placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required
-                className="w-full px-4 py-2 border rounded-lg text-sm" />
-              <textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
-                className="w-full px-4 py-2 border rounded-lg text-sm" rows={3} />
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}
-                className="w-full px-4 py-2 border rounded-lg text-sm">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setShowCreate(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-requirement-title"
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="new-requirement-title" className="mb-4 text-lg font-bold text-gray-900">New Requirement</h2>
+            <form onSubmit={createReq} className="space-y-3">
+              <input
+                placeholder="Title *"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                required
+                className={`${inputClass} h-10`}
+              />
+              <textarea
+                placeholder="Description"
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className={`${inputClass} resize-y`}
+                rows={3}
+              />
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className={`${inputClass} h-10`}
+              >
                 <option value="general">General</option>
                 <option value="application">Application</option>
                 <option value="document">Document</option>
@@ -121,11 +159,26 @@ export default function Requirements() {
                 <option value="form">Form</option>
                 <option value="brochure">Brochure</option>
               </select>
-              <input placeholder="External Link (optional)" value={form.external_link} onChange={(e) => setForm({ ...form, external_link: e.target.value })}
-                className="w-full px-4 py-2 border rounded-lg text-sm" />
-              <div className="flex gap-2 justify-end">
-                <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 border rounded-lg text-sm">Cancel</button>
-                <button type="submit" className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm">Create</button>
+              <input
+                placeholder="External Link (optional)"
+                value={form.external_link}
+                onChange={(e) => setForm({ ...form, external_link: e.target.value })}
+                className={`${inputClass} h-10`}
+              />
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(false)}
+                  className="inline-flex h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-green-600 px-4 text-sm font-medium text-white transition-colors hover:bg-green-700"
+                >
+                  Create
+                </button>
               </div>
             </form>
           </div>

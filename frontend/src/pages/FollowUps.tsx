@@ -29,51 +29,53 @@ export default function FollowUps() {
   };
 
   const statusIcon = (s: string) => {
-    if (s === 'sent') return <CheckCircle size={16} className="text-green-500" />;
-    if (s === 'failed') return <XCircle size={16} className="text-red-500" />;
-    return <Clock size={16} className="text-yellow-500" />;
+    if (s === 'sent') return <CheckCircle size={16} className="shrink-0 text-green-500" />;
+    if (s === 'failed') return <XCircle size={16} className="shrink-0 text-red-500" />;
+    return <Clock size={16} className="shrink-0 text-yellow-500" />;
   };
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Follow-up Calendar</h1>
+    <div className="min-w-0">
+      <h1 className="mb-5 text-xl font-bold tracking-tight text-gray-900 sm:mb-6 sm:text-2xl">Follow-up Calendar</h1>
 
       {loading ? (
-        <div className="text-center py-10 text-gray-400">Loading...</div>
+        <div className="flex min-h-[30vh] items-center justify-center text-sm text-gray-400">Loading...</div>
       ) : (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">Lead</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">#</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">Scheduled</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">Channel</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-500">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {followups.map((f) => (
-                <tr key={f.id} className="border-b border-gray-50 hover:bg-gray-50">
-                  <td className="px-4 py-3">
-                    <div className="font-medium">{f.full_name || f.phone}</div>
-                    <div className="text-xs text-gray-500">{f.phone}</div>
-                  </td>
-                  <td className="px-4 py-3">{f.followup_number}</td>
-                  <td className="px-4 py-3 text-gray-600">{new Date(f.scheduled_at).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-gray-600">{f.channel}</td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${statusColor(f.status)}`}>
-                      {statusIcon(f.status)} {f.status}
-                    </span>
-                  </td>
+        <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-sm">
+              <thead className="border-b border-gray-100 bg-gray-50">
+                <tr>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">Lead</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">#</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">Scheduled</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">Channel</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500">Status</th>
                 </tr>
-              ))}
-              {followups.length === 0 && (
-                <tr><td colSpan={5} className="text-center py-10 text-gray-400">No follow-ups scheduled</td></tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {followups.map((f) => (
+                  <tr key={f.id} className="border-b border-gray-50 last:border-b-0 hover:bg-gray-50">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-gray-900">{f.full_name || f.phone}</div>
+                      <div className="text-xs text-gray-500">{f.phone}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-gray-700">{f.followup_number}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-600">{new Date(f.scheduled_at).toLocaleString()}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-600">{f.channel}</td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${statusColor(f.status)}`}>
+                        {statusIcon(f.status)} {f.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                {followups.length === 0 && (
+                  <tr><td colSpan={5} className="px-4 py-10 text-center text-gray-400">No follow-ups scheduled</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

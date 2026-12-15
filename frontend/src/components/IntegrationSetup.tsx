@@ -39,6 +39,9 @@ interface Props {
 }
 
 const MASK = '***encrypted***';
+const fieldClass = 'h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20';
+const textareaClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-500/20';
+const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
 export default function IntegrationSetup({ settings, onSaved }: Props) {
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -116,43 +119,57 @@ export default function IntegrationSetup({ settings, onSaved }: Props) {
   const renderField = (field: Field) => {
     const value = draft[field.key] ?? (field.secret ? '' : field.value ?? '');
     const masked = field.secret && draft[field.key] === MASK;
-    const common = 'input';
 
     return (
-      <div key={field.key} className={field.type === 'textarea' ? 'md:col-span-2' : ''}>
-        <label className="label block text-sm font-medium text-foreground mb-1">{field.label}</label>
+      <div key={field.key} className={`min-w-0 ${field.type === 'textarea' ? 'sm:col-span-2' : ''}`}>
+        <label className={labelClass}>{field.label}</label>
         {field.type === 'bool' ? (
-          <label className="flex items-center gap-2 text-sm text-foreground/70 py-2">
-            <input type="checkbox" checked={!!draft[field.key]} onChange={(e) => setValue(field.key, e.target.checked)} />
+          <label className="flex min-h-10 items-center gap-2 py-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0 rounded border-gray-300 accent-green-600"
+              checked={!!draft[field.key]}
+              onChange={(e) => setValue(field.key, e.target.checked)}
+            />
             {field.help || 'On'}
           </label>
         ) : field.type === 'textarea' ? (
-          <textarea rows={3} className={`${common} appearance-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus:border-placeholder focus:outline-none focus:ring-2 focus:ring-primary/20 transition-colors`} placeholder={field.placeholder}
-            value={value} onChange={(e) => setValue(field.key, e.target.value)} />
+          <textarea
+            rows={3}
+            className={`${textareaClass} resize-y`}
+            placeholder={field.placeholder}
+            value={value}
+            onChange={(e) => setValue(field.key, e.target.value)}
+          />
         ) : field.type === 'select' ? (
-          <select className={`${common} appearance-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground select-none focus:outline-none focus:ring-2 focus:ring-primary/20 bg-no-repeat right-4 top-1/2 bg-[url(data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M2 5l6 6 6-4' stroke='%2364748b' stroke-width='2'/%3E%3C/svg%3E)'}`}
-            value={value} onChange={(e) => setValue(field.key, e.target.value)}>
+          <select
+            className={fieldClass}
+            value={value}
+            onChange={(e) => setValue(field.key, e.target.value)}
+          >
             {(field.options || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         ) : (
           <input
             type={field.secret ? 'password' : field.type === 'number' ? 'number' : 'text'}
-            className={`${common} appearance-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-colors`}
+            className={fieldClass}
             placeholder={masked ? 'Saved. Leave blank to keep it.' : field.placeholder}
             value={masked ? '' : value}
             onChange={(e) => setValue(field.key, field.type === 'number' ? parseInt(e.target.value) : e.target.value)}
           />
         )}
-        {field.help && field.type !== 'bool' && <p className="text-xs text-muted-foreground mt-1">{field.help}</p>}
+        {field.help && field.type !== 'bool' && <p className="mt-1 text-xs text-gray-500">{field.help}</p>}
       </div>
     );
   };
 
-  if (channels.length === 0) return <div className="text-center py-10 text-muted-foreground">Loading integrations...</div>;
+  if (channels.length === 0) {
+    return <div className="flex min-h-[30vh] items-center justify-center text-sm text-gray-500">Loading integrations...</div>;
+  }
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <p className="text-sm text-muted-foreground">
+    <div className="min-w-0 max-w-3xl space-y-5 sm:space-y-6">
+      <p className="text-sm text-gray-500">
         Pick a provider for each channel. Fill the fields, save, then send a test message.
         Each provider has a link that shows where to get the details.
       </p>
@@ -163,23 +180,23 @@ export default function IntegrationSetup({ settings, onSaved }: Props) {
         const note = result[channel.id];
 
         return (
-          <div key={channel.id} className="card p-6">
-            <div className="flex items-start justify-between gap-3 mb-1">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">{channel.label}</h2>
-                <p className="text-sm text-muted-foreground">{channel.description}</p>
+          <div key={channel.id} className="min-w-0 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-gray-900 sm:text-lg">{channel.label}</h2>
+                <p className="mt-0.5 break-words text-sm text-gray-500">{channel.description}</p>
               </div>
               {connected && (
-                <span className="flex items-center gap-1 text-xs font-medium text-primary bg-primary/5 px-2 py-1 rounded-full">
-                  <CheckCircle2 size={14} /> Ready
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
+                  <CheckCircle2 size={14} className="shrink-0" /> Ready
                 </span>
               )}
             </div>
 
             <div className="mt-4">
-              <label className="block text-sm font-medium text-foreground mb-1">Provider</label>
+              <label className={labelClass}>Provider</label>
               <select
-                className="w-full appearance-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground select-none focus:outline-none focus:ring-2 focus:ring-primary/20 mb-2"
+                className={`${fieldClass} mb-2`}
                 value={provider.id}
                 onChange={(e) => selectProvider(channel, channel.providers.find((p) => p.id === e.target.value) || provider)}
               >
@@ -187,54 +204,69 @@ export default function IntegrationSetup({ settings, onSaved }: Props) {
                   <option key={p.id} value={p.id}>{p.label}{p.badge ? ` - ${p.badge}` : ''}</option>
                 ))}
               </select>
-              <p className="text-xs text-muted-foreground mt-1">{provider.help}</p>
-              <a href={provider.docs_url} target="_blank" rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline mt-1">
-                <ExternalLink size={12} /> {provider.docs_label}
+              <p className="mt-1 break-words text-xs text-gray-500">{provider.help}</p>
+              <a
+                href={provider.docs_url}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"
+              >
+                <ExternalLink size={12} className="shrink-0" /> {provider.docs_label}
               </a>
             </div>
 
             {channel.id === 'whatsapp' && provider.id === 'meta_cloud' && webhooks.whatsapp && (
-              <div className="mt-4 card p-3">
-                <p className="text-xs font-medium text-foreground/70 mb-1">Webhook URL (paste this in Meta)</p>
-                <code className="block text-xs text-foreground/90 break-all">{webhooks.whatsapp}</code>
+              <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                <p className="mb-1 text-xs font-medium text-gray-700">Webhook URL (paste this in Meta)</p>
+                <code className="block break-all text-xs text-gray-800">{webhooks.whatsapp}</code>
                 <button
+                  type="button"
                   onClick={() => {
                     navigator.clipboard.writeText(webhooks.whatsapp);
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1500);
                   }}
-                  className="mt-2 px-3 py-1 rounded text-sm text-foreground/70"
+                  className="mt-2 inline-flex h-8 items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50"
                 >
                   {copied ? 'Copied' : 'Copy'}
                 </button>
-                <p className="text-xs text-muted-foreground mt-1">Meta needs a public HTTPS address. Use your live domain, not localhost.</p>
+                <p className="mt-1 text-xs text-gray-500">Meta needs a public HTTPS address. Use your live domain, not localhost.</p>
               </div>
             )}
 
-            <div className="mb-4">
+            <div className="mb-5 mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               {provider.fields.map((f) => renderField(f))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 mt-4">
-              <button onClick={() => save(channel)} disabled={busy === channel.id}
-                className="btn btn-primary">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <button
+                type="button"
+                onClick={() => save(channel)}
+                disabled={busy === channel.id}
+                className="inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-green-600 px-5 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
                 {busy === channel.id ? 'Working...' : 'Save'}
               </button>
-              <input
-                className="input"
-                placeholder={channel.id === 'email' ? 'Test email address' : 'Test phone number'}
-                value={testTo[channel.id] || ''}
-                onChange={(e) => setTestTo({ ...testTo, [channel.id]: e.target.value })}
-              />
-              <button onClick={() => test(channel)} disabled={busy === channel.id}
-                className="btn btn-secondary">
-                Send test
-              </button>
+              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  className={`${fieldClass} min-w-0 flex-1`}
+                  placeholder={channel.id === 'email' ? 'Test email address' : 'Test phone number'}
+                  value={testTo[channel.id] || ''}
+                  onChange={(e) => setTestTo({ ...testTo, [channel.id]: e.target.value })}
+                />
+                <button
+                  type="button"
+                  onClick={() => test(channel)}
+                  disabled={busy === channel.id}
+                  className="inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-green-600 bg-white px-4 text-sm font-medium text-green-700 transition-colors hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Send test
+                </button>
+              </div>
             </div>
 
             {channel.id === 'whatsapp' && (
-              <p className="text-xs text-muted-foreground mt-3">
+              <p className="mt-3 text-xs text-gray-500">
                 The test message arrives on the phone you type in the box, not on the business phone. A phone that
                 is logged in to the business number cannot show its own messages. On a brand new number, Meta can
                 only message people outside the 24-hour window with an approved template, and the test number can
@@ -243,8 +275,11 @@ export default function IntegrationSetup({ settings, onSaved }: Props) {
             )}
 
             {note && (
-              <p className="flex items-center gap-1 text-sm mt-3">
-                {note.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />} {note.text}
+              <p className={`mt-3 flex items-start gap-1.5 text-sm ${note.ok ? 'text-green-700' : 'text-red-600'}`}>
+                {note.ok
+                  ? <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
+                  : <XCircle size={14} className="mt-0.5 shrink-0" />}
+                <span className="min-w-0 break-words">{note.text}</span>
               </p>
             )}
           </div>
