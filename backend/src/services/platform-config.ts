@@ -81,6 +81,71 @@ export async function getMetaOAuthConfig(): Promise<MetaOAuthConfig> {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Platform WhatsApp (Baileys) gateway address.
+//
+// The gateway runs on a public tunnel that can change at any time (free
+// tunnels move), so the address lives in the database and is refreshed on
+// demand. A change from the UI (or one SQL UPDATE) takes effect immediately,
+// with no Vercel redeploy. EVOLUTION_API_URL env stays as the fallback.
+// ---------------------------------------------------------------------------
+let evoCache: { url: string; key: string } | null = null;
+let evoLoadedAt = 0;
+
+export interface EvolutionTarget {
+  url: string;
+  key: string;
+  source: 'database' | 'environment' | 'none';
+}
+
+// Synchronous read for code paths that cannot await (the WhatsApp client
+// constructor). Always merged with env so a missing DB value still works.
+export function evolutionTargetSync(): { url: string; key: string; managed: boolean } {
+  const dbUrl = evoCache?.url || '';
+  const dbKey = evoCache?.key || '';
+  return {
+    url: String(dbUrl || config.evolutionUrl || '').replace(/\/$/, ''),
+    key: String(dbKey || config.evolutionApiKey || ''),
+    managed: Boolean(dbUrl || dbKey),
+  };
+}
+
+// Refresh the cache from the database. Call before building a WhatsApp client
+// so an address changed a second ago is already in use.
+export async function getEvolutionTarget(): Promise<EvolutionTarget> {
+  const [dbUrl, dbKeyEnc] = await Promise.all([
+    getPlatformConfigValue('evolution_url'),
+    getPlatformConfigValue('evolution_api_key'),
+  ]);
+  const dbKey = safeDecrypt(dbKeyEnc);
+  if (dbUrl || dbKey) {
+    evoCache = { url: String(dbUrl || '').replace(/\/$/, ''), key: dbKey };
+    evoLoadedAt = Date.now();
+  }
+  const merged = evolutionTargetSync();
+  return {
+    url: merged.url,
+    key: merged.key,
+    source: merged.managed ? 'database' : merged.url ? 'environment' : 'none',
+  };
+}
+
+export async function saveEvolutionTarget(input: { url?: string; key?: string }): Promise<EvolutionTarget> {
+  if (input.url !== undefined) {
+    await setPlatformConfigValue('evolution_url', input.url.trim().replace(/\/$/, ''));
+  }
+  if (input.key && input.key.trim()) {
+    await setPlatformConfigValue('evolution_api_key', encrypt(input.key.trim()));
+  }
+  evoCache = null;
+  evoLoadedAt = 0;
+  return getEvolutionTarget();
+}
+
+export function evolutionCacheAgeMs(): number {
+  return evoLoadedAt ? Date.now() - evoLoadedAt : -1;
+}
+
 export async function saveMetaOAuthConfig(input: {
   appId?: string;
   appSecret?: string;

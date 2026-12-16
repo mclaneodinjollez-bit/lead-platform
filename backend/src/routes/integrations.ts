@@ -10,7 +10,7 @@ import { findProvider } from '../config/integrations';
 import { encrypt } from '../utils/crypto';
 import auditLog from '../utils/audit';
 import { parseBody } from '../utils/validation';
-import { getMetaOAuthConfig, saveMetaOAuthConfig } from '../services/platform-config';
+import { getMetaOAuthConfig, saveMetaOAuthConfig, getEvolutionTarget, saveEvolutionTarget } from '../services/platform-config';
 import { getTenantSettings } from '../services/tenant-settings';
 import {
   WhatsAppService,
@@ -438,8 +438,62 @@ router.post('/whatsapp/meta/oauth/config', requireRole('super_admin'), async (re
   }
 });
 
-router.post('/whatsapp/meta/oauth/exchange', requireRole('admin'), async (req: AuthRequest, res) => {
-  const parsed = parseBody(metaOauthExchangeSchema, req.body);
+// Platform gateway (Baileys) address — super admin only. Tunnels move, so this
+// can be repointed instantly without a redeploy.
+const evolutionTargetSchema = z.object({
+  url: z.string().trim().max(500).optional(),
+  key: z.string().trim().max(500).optional(),
+});
+
+router.get('/whatsapp/evolution/platform', requireRole('super_admin'), async (_req: AuthRequest, res) => {
+  const target = await getEvolutionTarget();
+  let reachable = false;
+  let state: string | null = null;
+  if (target.url && target.key) {
+    try {
+      const r = await axios.get(`${target.url}/instance/fetchInstances`, {
+        headers: { apikey: target.key },
+        timeout: 12000,
+      });
+      reachable = true;
+      state = Array.isArray(r.data) ? `${r.data.length} instance(s)` : 'ok';
+    } catch (err: any) {
+      state = errorDetail(err, 'unreachable');
+    }
+  }
+  res.json({
+    url: target.url,
+    keySaved: Boolean(target.key),
+    source: target.source,
+    reachable,
+    state,
+  });
+});
+
+router.post('/whatsapp/evolution/platform', requireRole('super_admin'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(evolutionTargetSchema, req.body || {});
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  const url = String(parsed.data.url || '').trim();
+  if (url && !/^https?:\/\//i.test(url)) {
+    return res.status(400).json({ error: 'The gateway address must start with http:// or https://' });
+  }
+  try {
+    const saved = await saveEvolutionTarget({ url, key: parsed.data.key });
+    await auditLog({
+      tenantId: (req as any).tenantId,
+      userId: req.user!.id,
+      action: 'settings.evolution_target_updated',
+      entityType: 'platform_config',
+      entityId: 'evolution',
+      details: { url_set: Boolean(saved.url), key_saved: Boolean(saved.key) },
+    });
+    res.json({ ok: true, url: saved.url, keySaved: Boolean(saved.key), source: saved.source });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Could not save the gateway address.' });
+  }
+});
+
+router.post('/whatsapp/meta/oauth/exchange', requireRole('admin'), async (req: AuthRequest, res) => {  const parsed = parseBody(metaOauthExchangeSchema, req.body);
   if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   const data = parsed.data;
   const tenantId = (req as any).tenantId as string;
@@ -944,9 +998,9 @@ router.get('/whatsapp/evolution/status', requireRole('admin'), async (req: AuthR
   try {
     const tenantId = (req as any).tenantId as string;
     const settings = (await getTenantSettings(tenantId)) || {};
+    const target = await getEvolutionTarget();
     const configured =
-      Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key) ||
-      Boolean(config.evolutionUrl && config.evolutionApiKey);
+      Boolean(target.url && target.key) || Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key);
     if (
       (settings.whatsapp_provider || 'evolution') !== 'evolution' ||
       !settings.whatsapp_instance_name ||
@@ -991,9 +1045,9 @@ router.post('/whatsapp/evolution/qr', requireRole('admin'), async (req: AuthRequ
   try {
     const tenantId = (req as any).tenantId as string;
     const settings = (await getTenantSettings(tenantId)) || {};
+    const target = await getEvolutionTarget();
     const configured =
-      Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key) ||
-      Boolean(config.evolutionUrl && config.evolutionApiKey);
+      Boolean(target.url && target.key) || Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key);
     if ((settings.whatsapp_provider || 'evolution') !== 'evolution' || !settings.whatsapp_instance_name || !configured) {
       return res.status(400).json({ error: 'Start the WhatsApp QR connection first.' });
     }
@@ -1027,9 +1081,9 @@ router.post('/whatsapp/evolution/pairing-code', requireRole('admin'), async (req
   try {
     const tenantId = (req as any).tenantId as string;
     const settings = (await getTenantSettings(tenantId)) || {};
+    const target = await getEvolutionTarget();
     const configured =
-      Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key) ||
-      Boolean(config.evolutionUrl && config.evolutionApiKey);
+      Boolean(target.url && target.key) || Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key);
     if ((settings.whatsapp_provider || 'evolution') !== 'evolution' || !settings.whatsapp_instance_name || !configured) {
       return res.status(400).json({ error: 'Start the WhatsApp QR connection first, then request a pairing code.' });
     }

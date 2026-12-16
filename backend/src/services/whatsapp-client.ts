@@ -1,6 +1,6 @@
 import axios from 'axios';
-import config from '../config';
 import { getTenantSettings } from './tenant-settings';
+import { evolutionTargetSync, getEvolutionTarget } from './platform-config';
 import { normalizePhone } from '../utils/phone';
 
 export interface WhatsAppMessage {
@@ -109,9 +109,11 @@ export class WhatsAppService {
   constructor(settings: any) {
     this.provider = settings.whatsapp_provider || 'evolution';
     // Platform-managed Evolution/QR server wins over a tenant-saved address,
-    // which may point at an old tunnel that no longer exists.
-    this.apiUrl = String(config.evolutionUrl || settings.whatsapp_api_url || '').replace(/\/$/, '');
-    this.apiKey = String(config.evolutionApiKey || settings.whatsapp_api_key || '');
+    // which may point at an old tunnel that no longer exists. The address is
+    // read from platform_config and can be changed without a redeploy.
+    const platform = evolutionTargetSync();
+    this.apiUrl = String(platform.url || settings.whatsapp_api_url || '').replace(/\/$/, '');
+    this.apiKey = String(platform.key || settings.whatsapp_api_key || '');
     this.instanceName = settings.whatsapp_instance_name || '';
     this.connectionType = settings.whatsapp_connection_type || 'cloud_api';
     this.phoneNumberId = settings.whatsapp_phone_number_id || '';
@@ -423,6 +425,8 @@ export class WhatsAppService {
 export async function getWhatsAppService(tenantId: string): Promise<WhatsAppService | null> {
   const settings = await getTenantSettings(tenantId);
   if (!settings) return null;
+  // Pull the current platform gateway address (it can change at any time).
+  await getEvolutionTarget();
 
   if ((settings.whatsapp_provider || 'evolution') === 'meta_cloud') {
     if (!settings.whatsapp_phone_number_id || !settings.whatsapp_access_token) return null;
