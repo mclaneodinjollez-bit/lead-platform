@@ -421,4 +421,22 @@ app.delete('/instance/logout/:name', async (req, res) => {
 const PORT = Number(process.env.GATEWAY_PORT || 8080);
 app.listen(PORT, () => {
   console.log(`[gateway] halo-baileys-gateway listening on :${PORT} (key file: ${KEY_FILE})`);
+  // Reconnect every saved session on boot. Without this the gateway comes back
+  // empty after a restart or reboot and the number silently stays offline until
+  // someone opens the app.
+  try {
+    const saved = fs
+      .readdirSync(SESSIONS_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(SESSIONS_DIR, entry.name, 'creds.json')))
+      .map((entry) => entry.name);
+    if (saved.length === 0) {
+      console.log('[gateway] no saved sessions to restore');
+    }
+    for (const name of saved) {
+      console.log(`[gateway] restoring session ${name}`);
+      initInstance(name).catch((err) => console.error(`[gateway] restore ${name} failed:`, err?.message || err));
+    }
+  } catch (err) {
+    console.error('[gateway] session restore scan failed:', err?.message || err);
+  }
 });

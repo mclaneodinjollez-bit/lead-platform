@@ -3,16 +3,17 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRe
 
 const apiKey = String((import.meta.env as any).VITE_FIREBASE_API_KEY || 'AIzaSyA-4VZ7yqK2Gk8kya1ltFm9wBMFEPoxyBQ').trim();
 
-// The auth handler can run on OUR domain (first-party storage, works even when
-// Chrome blocks third-party cookies) but ONLY after
+// The auth handler runs on OUR domain via the Vercel rewrite proxy
+// (/_/auth/* -> firebaseapp.com). That makes the auth handler first-party,
+// so Chrome's third-party cookie/storage blocking can no longer break sign-in
+// ("missing initial state" error). authDomain must therefore be the current
+// site host. One-time setup in Google Cloud Console (OAuth client for project
+// halo-halo-b40cb): add the authorized redirect URI
 //   https://lead-platform-one.vercel.app/__/auth/handler
-// is registered as an authorised redirect URI on the Firebase project's Google
-// OAuth client (Google Cloud Console → APIs & Services → Credentials).
-// Until then the default firebaseapp.com domain is used, because a custom
-// domain without that entry fails with Error 400: redirect_uri_mismatch.
-// Flip it on by setting VITE_FIREBASE_AUTH_DOMAIN to the site host.
+// Without it Google rejects the request with redirect_uri_mismatch.
 const configuredAuthDomain = String((import.meta.env as any).VITE_FIREBASE_AUTH_DOMAIN || '').trim();
-const authDomain = configuredAuthDomain || 'halo-halo-b40cb.firebaseapp.com';
+const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+const authDomain = configuredAuthDomain || (currentHost || 'lead-platform-one.vercel.app');
 
 // Firebase web config for project halo-halo-b40cb (from Firebase Console).
 // The web apiKey is a public app identifier, not a secret; access is
