@@ -943,13 +943,14 @@ router.post('/whatsapp/evolution/connect', requireRole('admin'), async (req: Aut
 router.get('/whatsapp/evolution/status', requireRole('admin'), async (req: AuthRequest, res) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const settings = await getTenantSettings(tenantId);
+    const settings = (await getTenantSettings(tenantId)) || {};
+    const configured =
+      Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key) ||
+      Boolean(config.evolutionUrl && config.evolutionApiKey);
     if (
-      !settings ||
       (settings.whatsapp_provider || 'evolution') !== 'evolution' ||
-      !settings.whatsapp_api_url ||
-      !settings.whatsapp_api_key ||
-      !settings.whatsapp_instance_name
+      !settings.whatsapp_instance_name ||
+      !configured
     ) {
       return res.json({ connected: false, state: 'not_configured' });
     }
@@ -989,26 +990,67 @@ router.get('/whatsapp/evolution/status', requireRole('admin'), async (req: AuthR
 router.post('/whatsapp/evolution/qr', requireRole('admin'), async (req: AuthRequest, res) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const settings = await getTenantSettings(tenantId);
-    if (
-      !settings ||
-      (settings.whatsapp_provider || 'evolution') !== 'evolution' ||
-      !settings.whatsapp_api_url ||
-      !settings.whatsapp_api_key ||
-      !settings.whatsapp_instance_name
-    ) {
+    const settings = (await getTenantSettings(tenantId)) || {};
+    const configured =
+      Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key) ||
+      Boolean(config.evolutionUrl && config.evolutionApiKey);
+    if ((settings.whatsapp_provider || 'evolution') !== 'evolution' || !settings.whatsapp_instance_name || !configured) {
       return res.status(400).json({ error: 'Start the WhatsApp QR connection first.' });
     }
     const service = new WhatsAppService(settings);
     const qrRaw = await service.connectInstance();
     const qr = normalizeQrResponse(qrRaw);
+    if (qrRaw?.result === 'connected') {
+      return res.json({ ok: true, connected: true, qr: null });
+    }
     if (!qr.base64 && !qr.code && !qr.pairingCode) {
       return res.status(502).json({ error: 'Evolution did not return a QR code. Try connecting again.' });
     }
-    return res.json({ ok: true, qr });
+    return res.json({ ok: true, connected: false, qr, qrVersion: qrRaw?.qrVersion ?? null });
   } catch (err: any) {
     console.error('Evolution QR error:', err?.response?.data || err?.message || err);
     return res.status(502).json({ error: `Could not get a QR code: ${errorDetail(err, 'Evolution refused the request.')}` });
+  }
+});
+
+// Link with an 8-digit pairing code instead of scanning a QR image. This is
+// the most reliable path through networks that block WhatsApp Web sockets.
+const pairingSchema = z.object({ phone: z.string().trim().min(8).max(25) });
+
+router.post('/whatsapp/evolution/pairing-code', requireRole('admin'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(pairingSchema, req.body || {});
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  const number = parsed.data.phone.replace(/\D/g, '');
+  if (number.length < 8) {
+    return res.status(400).json({ error: 'Enter the WhatsApp number with country code, digits only.' });
+  }
+  try {
+    const tenantId = (req as any).tenantId as string;
+    const settings = (await getTenantSettings(tenantId)) || {};
+    const configured =
+      Boolean(settings.whatsapp_api_url && settings.whatsapp_api_key) ||
+      Boolean(config.evolutionUrl && config.evolutionApiKey);
+    if ((settings.whatsapp_provider || 'evolution') !== 'evolution' || !settings.whatsapp_instance_name || !configured) {
+      return res.status(400).json({ error: 'Start the WhatsApp QR connection first, then request a pairing code.' });
+    }
+    const code = await new WhatsAppService(settings).requestPairingCode(number);
+    if (!code) {
+      return res.status(502).json({ error: 'The WhatsApp server did not return a pairing code. Try a new QR code instead.' });
+    }
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'integration.whatsapp_pairing_code',
+      entityType: 'tenant_settings',
+      entityId: tenantId,
+      details: { provider: 'evolution', number_tail: number.slice(-4) },
+    });
+    return res.json({ ok: true, pairingCode: code });
+  } catch (err: any) {
+    console.error('Evolution pairing code error:', err?.response?.data || err?.message || err);
+    return res.status(502).json({
+      error: `Could not create a pairing code: ${errorDetail(err, 'the server refused the request.')}`,
+    });
   }
 });
 

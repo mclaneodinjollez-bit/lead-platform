@@ -1,4 +1,5 @@
 import axios from 'axios';
+import config from '../config';
 import { getTenantSettings } from './tenant-settings';
 import { normalizePhone } from '../utils/phone';
 
@@ -107,8 +108,10 @@ export class WhatsAppService {
 
   constructor(settings: any) {
     this.provider = settings.whatsapp_provider || 'evolution';
-    this.apiUrl = (settings.whatsapp_api_url || '').replace(/\/$/, '');
-    this.apiKey = settings.whatsapp_api_key || '';
+    // Platform-managed Evolution/QR server wins over a tenant-saved address,
+    // which may point at an old tunnel that no longer exists.
+    this.apiUrl = String(config.evolutionUrl || settings.whatsapp_api_url || '').replace(/\/$/, '');
+    this.apiKey = String(config.evolutionApiKey || settings.whatsapp_api_key || '');
     this.instanceName = settings.whatsapp_instance_name || '';
     this.connectionType = settings.whatsapp_connection_type || 'cloud_api';
     this.phoneNumberId = settings.whatsapp_phone_number_id || '';
@@ -392,6 +395,18 @@ export class WhatsAppService {
       { headers: this.headers(), timeout: 30000 }
     );
     return res.data;
+  }
+
+  // Link the number with an 8-digit pairing code instead of a QR image.
+  async requestPairingCode(number: string): Promise<string> {
+    const res = await axios.post(
+      `${this.apiUrl}/instance/pairingCode/${encodeURIComponent(this.instanceName)}`,
+      { number },
+      { headers: this.headers(), timeout: 30000 }
+    );
+    const code =
+      res.data?.pairingCode ?? res.data?.pairing_code ?? res.data?.code ?? res.data?.qrcode?.pairingCode ?? '';
+    return String(code || '');
   }
 
   // Log out the linked WhatsApp session (keeps the instance so it can reconnect).

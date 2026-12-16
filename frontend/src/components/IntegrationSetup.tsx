@@ -229,6 +229,10 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   const [waMethodOverride, setWaMethodOverride] = useState<WaMethod | null>(null);
   const [evoForm, setEvoForm] = useState({ api_url: '', api_key: '' });
   const [qr, setQr] = useState<QrState>(emptyQr);
+  const [pairPhone, setPairPhone] = useState('');
+  const [pairCode, setPairCode] = useState('');
+  const [pairBusy, setPairBusy] = useState(false);
+  const [pairError, setPairError] = useState('');
 
   // WhatsApp Meta state
   const [metaForm, setMetaForm] = useState({ phone_number_id: '', access_token: '', app_secret: '', waba_id: '' });
@@ -370,10 +374,14 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   }, [refresh]);
 
   // Poll Evolution while the QR modal is waiting for the scan.
+  // Baileys issues a NEW QR every ~20s, so the image must follow it — a stale
+  // QR is exactly what WhatsApp rejects with "couldn't link device".
   useEffect(() => {
     if (!qr.open || qr.status !== 'waiting') return;
     let cancelled = false;
+    let ticks = 0;
     const tick = async () => {
+      ticks += 1;
       try {
         const res = await api.get('/integrations/whatsapp/evolution/status');
         if (cancelled) return;
@@ -392,9 +400,28 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             },
           }));
           refresh();
+          return;
         }
       } catch {
         // Temporary network hiccup; keep polling until the modal is closed.
+      }
+      // Every 3rd tick (~9s) pull the current QR and swap the image if it changed.
+      if (ticks % 3 === 0) {
+        try {
+          const fres = await api.post('/integrations/whatsapp/evolution/qr');
+          if (cancelled) return;
+          if (fres.data?.connected) {
+            setQr((prev) => ({ ...prev, status: 'connected', error: '' }));
+            refresh();
+            return;
+          }
+          const fresh = fres.data?.qr;
+          if (fresh?.base64) {
+            setQr((prev) => (prev.qr?.base64 === fresh.base64 ? prev : { ...prev, qr: { ...prev.qr, ...fresh }, error: '' }));
+          }
+        } catch {
+          // Keep the last QR on screen; the next tick retries.
+        }
       }
     };
     const timer = window.setInterval(tick, 3000);
@@ -568,7 +595,36 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     }
   };
 
-  const closeQr = () => setQr(emptyQr);
+  const closeQr = () => {
+    setQr(emptyQr);
+    setPairPhone('');
+    setPairCode('');
+    setPairError('');
+  };
+
+  // Link with an 8-digit code instead of scanning (works when a phone camera
+  // refuses the QR or the tunnel keeps the QR short-lived).
+  const requestPairingCode = async () => {
+    if (!canEdit || pairBusy) return;
+    const phone = pairPhone.replace(/\D/g, '');
+    if (phone.length < 8) {
+      setPairError('Enter the WhatsApp number with country code, digits only (e.g. 256700000000).');
+      return;
+    }
+    setPairBusy(true);
+    setPairError('');
+    setPairCode('');
+    try {
+      const res = await api.post('/integrations/whatsapp/evolution/pairing-code', { phone });
+      const code = String(res.data?.pairingCode || '');
+      if (!code) throw new Error('The server did not return a code. Try again.');
+      setPairCode(code);
+    } catch (err: any) {
+      setPairError(apiError(err, 'Could not create a pairing code. Try a new QR code instead.'));
+    } finally {
+      setPairBusy(false);
+    }
+  };
 
   // -------------------------------------------------------------------------
   // WhatsApp: Meta Cloud API guided connect
@@ -2274,6 +2330,43 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                 >
                   {busy === 'whatsapp-qr' ? 'Refreshing...' : 'Get a new QR code'}
                 </button>
+
+                <div className="mt-5 rounded-xl border border-gray-200 p-3 text-left">
+                  <p className="text-sm font-medium text-gray-900">QR won’t scan? Link with your phone number</p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Enter the business number with country code. WhatsApp shows an 8-digit code in{' '}
+                    <strong>Linked devices → Link with phone number instead</strong>.
+                  </p>
+                  <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      className={fieldClass}
+                      placeholder="e.g. 256700000000"
+                      value={pairPhone}
+                      disabled={!canEdit || pairBusy}
+                      onChange={(e) => {
+                        setPairPhone(e.target.value);
+                        setPairError('');
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={requestPairingCode}
+                      disabled={!canEdit || pairBusy}
+                      className={secondaryButton}
+                    >
+                      {pairBusy ? <Loader2 size={15} className="shrink-0 animate-spin" /> : <Smartphone size={15} className="shrink-0" />}
+                      {pairBusy ? 'Getting code...' : 'Get code'}
+                    </button>
+                  </div>
+                  {pairCode && (
+                    <p className="mt-2 rounded-lg bg-emerald-50 p-2 text-center text-lg font-mono font-bold tracking-[0.2em] text-emerald-800">
+                      {pairCode}
+                    </p>
+                  )}
+                  {pairError && <p className="mt-2 break-words text-xs text-red-600">{pairError}</p>}
+                </div>
               </div>
             )}
           </div>

@@ -15,6 +15,7 @@ import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  Browsers,
 } from '@whiskeysockets/baileys';
 import axios from 'axios';
 
@@ -110,9 +111,13 @@ async function initInstance(name) {
       state: 'connecting',
       qrString: null,
       qrDataUrl: null,
+      qrUpdatedAt: 0,
+      qrCount: 0,
       phone: null,
+      pairingCode: null,
       webhookUrl: loadWebhook(name),
       starting: null,
+      reconnecting: false,
     };
     instances.set(name, record);
   }
@@ -125,7 +130,15 @@ async function initInstance(name) {
     try {
       version = (await fetchLatestBaileysVersion()).version;
     } catch {}
-    const sock = makeWASocket({ auth: state, version, logger: silentLogger, printQRInTerminal: false });
+    const sock = makeWASocket({
+      auth: state,
+      version,
+      logger: silentLogger,
+      printQRInTerminal: false,
+      browser: Browsers.macOS('Chrome'),
+      markOnlineOnConnect: false,
+      syncFullHistory: false,
+    });
     record.sock = sock;
 
     sock.ev.on('creds.update', saveCreds);
@@ -135,16 +148,21 @@ async function initInstance(name) {
       if (qr) {
         record.qrString = qr;
         record.state = 'qr';
+        record.qrCount += 1;
+        record.qrUpdatedAt = Date.now();
+        record.pairingCode = null;
         QRCode.toDataURL(qr)
           .then((url) => {
             record.qrDataUrl = url;
           })
           .catch(() => {});
+        console.log(`[gateway] ${name} QR #${record.qrCount} generated`);
       }
       if (connection === 'open') {
         record.state = 'open';
         record.qrString = null;
         record.qrDataUrl = null;
+        record.pairingCode = null;
         record.phone = String(sock.user?.id || '').split(':')[0].split('@')[0] || null;
         console.log(`[gateway] ${name} connected${record.phone ? ` as ${record.phone}` : ''}`);
       }
@@ -152,10 +170,17 @@ async function initInstance(name) {
         record.state = 'close';
         record.sock = null;
         const statusCode = lastDisconnect?.error?.output?.statusCode;
+        console.log(
+          `[gateway] ${name} closed (code ${statusCode ?? 'none'}: ${lastDisconnect?.error?.message || 'no reason'})`
+        );
         if (statusCode !== DisconnectReason.loggedOut) {
-          setTimeout(() => {
-            initInstance(name).catch((err) => console.error(`[gateway] reconnect ${name} failed:`, err?.message || err));
-          }, 3000);
+          if (!record.reconnecting) {
+            record.reconnecting = true;
+            setTimeout(() => {
+              record.reconnecting = false;
+              initInstance(name).catch((err) => console.error(`[gateway] reconnect ${name} failed:`, err?.message || err));
+            }, 3000);
+          }
         } else {
           console.log(`[gateway] ${name} logged out`);
         }
@@ -248,6 +273,34 @@ app.get('/instance/connectionState/:name', (req, res) => {
   res.json({ instance: { instanceName: name, state: record?.state || 'close' } });
 });
 
+app.post('/instance/pairingCode/:name', async (req, res) => {
+  try {
+    const name = String(req.params.name || '');
+    const number = String(req.body?.number || req.body?.phone || '').replace(/\D/g, '');
+    if (!number || number.length < 8) {
+      return res.status(400).json({ error: 'Enter the WhatsApp number with country code, digits only (e.g. 256700000000).' });
+    }
+    const record = await initInstance(name);
+    // The socket needs a few seconds before it can request a pairing code.
+    const started = Date.now();
+    while (!record.sock && Date.now() - started < 10000) {
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    if (!record.sock) {
+      return res.status(409).json({ error: 'The WhatsApp connection is still starting. Wait a few seconds and try again.' });
+    }
+    if (record.state === 'open') {
+      return res.status(409).json({ error: 'This number is already linked.' });
+    }
+    const code = await record.sock.requestPairingCode(number);
+    record.pairingCode = code;
+    console.log(`[gateway] ${name} pairing code requested for ${number}`);
+    res.json({ pairingCode: code, number });
+  } catch (err) {
+    res.status(500).json({ error: String(err?.message || err) });
+  }
+});
+
 app.get('/instance/connect/:name', async (req, res) => {
   try {
     const name = String(req.params.name || '');
@@ -259,7 +312,9 @@ app.get('/instance/connect/:name', async (req, res) => {
     res.json({
       count: record.qrDataUrl ? 1 : 0,
       qrcode: { base64: record.qrDataUrl || null, code: record.qrString || null },
-      pairingCode: null,
+      pairingCode: record.pairingCode || null,
+      qrVersion: record.qrCount,
+      qrUpdatedAt: record.qrUpdatedAt,
       result: record.state,
     });
   } catch (err) {
