@@ -197,6 +197,9 @@ async function initInstance(name) {
       if (event.type !== 'notify') return;
       for (const msg of event.messages || []) {
         if (!msg.key || msg.key.fromMe) continue;
+        // Direct chats only: group / channel / broadcast traffic never reaches
+        // the platform, so the assistant can never answer in a group by mistake.
+        if (!/@(s\.whatsapp\.net|c\.us)$/i.test(String(msg.key.remoteJid || ''))) continue;
         deliverWebhook(record, name, msg).catch((err) =>
           console.error(`[gateway] webhook deliver ${name} failed:`, err?.message || err)
         );

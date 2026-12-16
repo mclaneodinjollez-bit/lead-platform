@@ -197,7 +197,12 @@ export function shouldRunExtraction(text: string): boolean {
 function extractInbound(msg: any) {
   const remoteJid = String(msg?.key?.remoteJid || msg?.from || '');
   const fromMe = Boolean(msg?.key?.fromMe);
-  const isGroup = remoteJid.includes('@g.us') || remoteJid === 'status@broadcast';
+  // Only direct chats are answered. Groups (@g.us), channels/newsletters
+  // (@newsletter), broadcasts and status updates must NEVER get a bot reply —
+  // a strict allow-list is the only safe test, because a group id looks like a
+  // normal number ("120363...@g.us" but also "120363...@newsletter").
+  const isDirect = /@(s\.whatsapp\.net|c\.us)$/i.test(remoteJid);
+  const isGroup = !isDirect;
   // Multi-device JIDs can look like "2348012345678:12@s.whatsapp.net"; drop the device suffix.
   const rawPhone = remoteJid.split('@')[0].split(':')[0] || remoteJid;
   const phone = normalizePhone(rawPhone);
@@ -285,6 +290,7 @@ function extractInbound(msg: any) {
     phone,
     fromMe,
     isGroup,
+    isDirect,
     messageId,
     text,
     displayText: text || placeholder,
@@ -400,7 +406,7 @@ export async function handleIncomingMessage(tenantId: string, payload: any): Pro
 // Handle one inbound message: find or create the lead, store the message, then run the bot.
 async function processOneMessage(tenantId: string, msg: any): Promise<void> {
   const inbound = extractInbound(msg);
-  if (inbound.fromMe || inbound.isGroup || !inbound.phone || inbound.phone.length < 6) return;
+  if (inbound.fromMe || inbound.isGroup || !inbound.isDirect || !inbound.phone || inbound.phone.length < 6) return;
   if (!inbound.text && inbound.messageType === 'text') return; // reactions, edits, empty events
   if (!inbound.text && !inbound.mediaFilename && inbound.messageType === 'text') return;
 
