@@ -30,6 +30,29 @@ export function normalizeQrResponse(data: any): { base64: string | null; code: s
   };
 }
 
+// Pull the WhatsApp Business Account (WABA) id out of a debug_token response.
+export function extractWabaFromDebugToken(data: any): string | null {
+  const scopes = data?.granular_scopes;
+  if (!Array.isArray(scopes)) return null;
+  for (const scope of scopes) {
+    if (
+      (scope?.scope === 'whatsapp_business_messaging' || scope?.scope === 'whatsapp_business_management') &&
+      Array.isArray(scope.target_ids) &&
+      scope.target_ids.length > 0
+    ) {
+      return String(scope.target_ids[0]);
+    }
+  }
+  return null;
+}
+
+// Pick a phone number id from a /{waba}/phone_numbers payload (prefer verified).
+export function pickPhoneNumberId(payload: any): string | null {
+  const list = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
+  const chosen = list.find((p: any) => p?.verified_name) || list[0];
+  return chosen?.id ? String(chosen.id) : null;
+}
+
 // Classify an Evolution reachability/auth failure for plain-language guidance.
 export function classifyEvolutionCheckError(err: any): 'unauthorized' | 'unreachable' | 'unknown' {
   const status = err?.response?.status;

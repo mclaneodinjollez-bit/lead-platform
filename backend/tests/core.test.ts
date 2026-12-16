@@ -17,6 +17,8 @@ import {
   toMetaNumber,
   extractMessageId,
   classifyEvolutionCheckError,
+  extractWabaFromDebugToken,
+  pickPhoneNumberId,
 } from '../src/services/whatsapp-client';
 import { buildOAuthUrl, decodeJwtEmail, getEmailOAuthConfig, oauthRedirectUri } from '../src/services/email-oauth';
 import {
@@ -686,4 +688,25 @@ test('platform cap option removes hosted free candidates but keeps tenant and lo
   assert.deepEqual(chain.map((c) => c.provider), ['openai', 'ollama']);
   assert.equal(chain[0].source, 'tenant');
   assert.equal(chain[1].source, 'platformLocal');
+});
+
+test('Embedded Signup helpers extract WABA and phone number ids', () => {
+  assert.equal(
+    extractWabaFromDebugToken({
+      granular_scopes: [
+        { scope: 'whatsapp_business_messaging', target_ids: ['111', '222'] },
+        { scope: 'pages_show_list', target_ids: ['333'] },
+      ],
+    }),
+    '111'
+  );
+  assert.equal(extractWabaFromDebugToken({ granular_scopes: [{ scope: 'pages_show_list', target_ids: ['333'] }] }), null);
+  assert.equal(extractWabaFromDebugToken(null), null);
+  assert.equal(extractWabaFromDebugToken({}), null);
+
+  assert.equal(pickPhoneNumberId({ data: [{ id: 'p1' }, { id: 'p2', verified_name: 'Acme' }] }), 'p2');
+  assert.equal(pickPhoneNumberId({ data: [{ id: 'p1' }] }), 'p1');
+  assert.equal(pickPhoneNumberId([{ id: 'p9' }]), 'p9');
+  assert.equal(pickPhoneNumberId({ data: [] }), null);
+  assert.equal(pickPhoneNumberId(null), null);
 });

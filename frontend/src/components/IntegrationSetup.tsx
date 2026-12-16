@@ -56,6 +56,9 @@ interface Platform {
   evolution: boolean;
   googleOAuth: boolean;
   microsoftOAuth: boolean;
+  metaOAuth?: boolean;
+  metaAppId?: string;
+  metaEmbeddedConfigId?: string;
 }
 
 interface Notice {
@@ -225,7 +228,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   const [qr, setQr] = useState<QrState>(emptyQr);
 
   // WhatsApp Meta state
-  const [metaForm, setMetaForm] = useState({ phone_number_id: '', access_token: '', app_secret: '' });
+  const [metaForm, setMetaForm] = useState({ phone_number_id: '', access_token: '', app_secret: '', waba_id: '' });
   const [metaInfo, setMetaInfo] = useState<MetaInfo | null>(null);
 
   // Email app-password form state
@@ -265,6 +268,9 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           evolution: Boolean(p.evolution),
           googleOAuth: Boolean(p.googleOAuth),
           microsoftOAuth: Boolean(p.microsoftOAuth),
+          metaOAuth: Boolean(p.metaOAuth),
+          metaAppId: String(p.metaAppId || ''),
+          metaEmbeddedConfigId: String(p.metaEmbeddedConfigId || ''),
         });
         setPlatformFreeAvailable(Boolean(providersRes?.data?.platformFree?.available));
       })
@@ -551,6 +557,117 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   // -------------------------------------------------------------------------
   // WhatsApp: Meta Cloud API guided connect
   // -------------------------------------------------------------------------
+  // Meta Embedded Signup (OAuth): load the Facebook JS SDK once, capture the
+  // WA_EMBEDDED_SIGNUP session info, then exchange the code on our server.
+  const fbSessionRef = useRef<any>(null);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (data?.type === 'WA_EMBEDDED_SIGNUP') fbSessionRef.current = data.data || data;
+      } catch {}
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  const loadFacebookSdk = () =>
+    new Promise<any>((resolve, reject) => {
+      const w: any = window;
+      if (w.FB) {
+        resolve(w.FB);
+        return;
+      }
+      const previous = w.fbAsyncInit;
+      w.fbAsyncInit = () => {
+        try {
+          if (previous) previous();
+        } catch {}
+        resolve(w.FB);
+      };
+      const script = document.createElement('script');
+      script.src = 'https://connect.facebook.net/en_US/sdk.js';
+      script.async = true;
+      script.defer = true;
+      script.onerror = () => reject(new Error('Could not load Facebook sign-in. Check your connection and try again.'));
+      document.head.appendChild(script);
+    });
+
+  const connectMetaOauth = async () => {
+    if (!canEdit || busy) return;
+    const appId = String(platform.metaAppId || '');
+    const configId = String(platform.metaEmbeddedConfigId || '');
+    if (!appId || !configId) {
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: { ok: false, text: 'One-click Meta sign-in is not configured on this server yet. Use Manual setup below.' },
+      }));
+      return;
+    }
+    setBusy('whatsapp-meta-oauth');
+    clearResult('whatsapp');
+    fbSessionRef.current = null;
+    try {
+      const FB = await loadFacebookSdk();
+      FB.init({ appId, xfbml: true, version: 'v21.0' });
+      FB.login(
+        async (response: any) => {
+          try {
+            const code = response?.authResponse?.code;
+            if (!code) {
+              setResult((prev) => ({
+                ...prev,
+                whatsapp: { ok: false, text: 'Meta sign-in was cancelled or did not complete. Please try again.' },
+              }));
+              return;
+            }
+            const session = fbSessionRef.current || {};
+            const res = await api.post('/integrations/whatsapp/meta/oauth/exchange', {
+              code,
+              wabaId: session.waba_id || undefined,
+              phoneNumberId: session.phone_number_id || undefined,
+              businessId: session.business_id || undefined,
+            });
+            const data = res.data || {};
+            setWaMethodOverride('meta_cloud');
+            setMetaInfo({
+              webhook_url: String(data.webhook_url || ''),
+              verify_token: String(data.verify_token || ''),
+            });
+            setResult((prev) => ({
+              ...prev,
+              whatsapp: {
+                ok: true,
+                text: `${data.message || 'Connected via Meta.'}${data.warning ? ` ${data.warning}` : ''} Next: send a test message below.`,
+              },
+            }));
+            await refresh();
+          } catch (err: any) {
+            setResult((prev) => ({
+              ...prev,
+              whatsapp: { ok: false, text: apiError(err, 'Meta sign-in failed. Please try again.') },
+            }));
+          } finally {
+            setBusy(null);
+          }
+        },
+        {
+          config_id: configId,
+          response_type: 'code',
+          override_default_response_type: true,
+          extras: { sessionInfo: { version: 2 }, setup: {} },
+        }
+      );
+    } catch (err: any) {
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: { ok: false, text: apiError(err, 'Could not start Meta sign-in.') },
+      }));
+      setBusy(null);
+    }
+  };
+
   const connectMeta = async (e: FormEvent) => {
     e.preventDefault();
     if (!canEdit || busy) return;
@@ -572,6 +689,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
         access_token: accessToken,
       };
       if (appSecret) body.app_secret = appSecret;
+      const wabaId = metaForm.waba_id.trim();
+      if (wabaId) body.waba_id = wabaId;
       const res = await api.post('/integrations/whatsapp/meta/connect', body);
       const data = res.data || {};
       setWaMethodOverride('meta_cloud');
@@ -579,7 +698,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
         webhook_url: String(data.webhook_url || ''),
         verify_token: String(data.verify_token || ''),
       });
-      setMetaForm({ phone_number_id: '', access_token: '', app_secret: '' });
+      setMetaForm({ phone_number_id: '', access_token: '', app_secret: '', waba_id: '' });
       setResult((prev) => ({
         ...prev,
         whatsapp: {
@@ -1389,6 +1508,40 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
             {waMethod === 'meta_cloud' && (
               <div className="mt-4 rounded-lg border border-gray-200 p-3 sm:p-4">
+                {platform.metaOAuth ? (
+                  <div className="mb-4 rounded-xl bg-emerald-50/70 p-4 ring-1 ring-emerald-100">
+                    <p className="text-sm font-semibold text-gray-900">Fastest: connect with Meta</p>
+                    <p className="mt-1 break-words text-xs leading-relaxed text-gray-600">
+                      Sign in with Facebook, pick or create your WhatsApp business account and number — Halo fills
+                      everything in automatically. No tokens to copy.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={connectMetaOauth}
+                      disabled={!canEdit || Boolean(busy)}
+                      className={`${primaryButton} mt-3 w-full sm:w-auto`}
+                    >
+                      {busy === 'whatsapp-meta-oauth' ? (
+                        <Loader2 size={16} className="shrink-0 animate-spin" />
+                      ) : (
+                        <ShieldCheck size={16} className="shrink-0" />
+                      )}
+                      {busy === 'whatsapp-meta-oauth'
+                        ? 'Waiting for Meta...'
+                        : whatsappConnected && actualWaProvider === 'meta_cloud'
+                          ? 'Reconnect with Meta'
+                          : 'Connect with Meta'}
+                    </button>
+                    <p className="mt-3 text-center text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                      or connect manually below
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mb-3 rounded-xl bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-900">
+                    One-click Meta connect isn’t turned on by the server owner yet — use <strong>Manual setup</strong> below
+                    (copy three values from your Meta app).
+                  </p>
+                )}
                 <form onSubmit={connectMeta} className="space-y-3">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="min-w-0">
@@ -1431,6 +1584,19 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                       <p className="mt-1 text-xs text-gray-500">
                         Used to verify that incoming webhooks really come from Meta. Required for live use.
                       </p>
+                    </div>
+                    <div className="min-w-0 sm:col-span-2">
+                      <label htmlFor="meta-waba" className={labelClass}>Step 4 · WhatsApp Business Account ID (WABA ID, optional)</label>
+                      <input
+                        id="meta-waba"
+                        type="text"
+                        className={fieldClass}
+                        placeholder="123456789012345"
+                        value={metaForm.waba_id}
+                        disabled={!canEdit}
+                        onChange={(e) => setMetaForm((form) => ({ ...form, waba_id: e.target.value }))}
+                      />
+                      <p className="mt-1 text-xs text-gray-500">Shown in Meta &gt; WhatsApp &gt; API Setup. Helps with templates and account checks.</p>
                     </div>
                   </div>
                   <p className="text-xs text-gray-500">

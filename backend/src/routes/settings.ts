@@ -101,6 +101,7 @@ const configSchema = z.object({
   whatsapp_webhook_secret: z.string().max(500).optional(),
   whatsapp_connection_type: z.enum(['cloud_api', 'baileys']).optional(),
   whatsapp_phone_number_id: z.string().trim().max(100).optional(),
+  whatsapp_waba_id: z.string().trim().max(50).optional(),
   whatsapp_access_token: z.string().max(4000).optional(),
   whatsapp_verify_token: z.string().trim().max(100).optional(),
   email_provider: z.string().trim().max(30).optional(),
@@ -200,7 +201,7 @@ router.put('/config', requireRole('admin'), async (req: AuthRequest, res) => {
 
     const allowed = [
       'whatsapp_provider', 'whatsapp_instance_name', 'whatsapp_api_url', 'whatsapp_api_key', 'whatsapp_phone_number',
-      'whatsapp_webhook_secret', 'whatsapp_connection_type', 'whatsapp_phone_number_id', 'whatsapp_access_token',
+      'whatsapp_webhook_secret', 'whatsapp_connection_type', 'whatsapp_phone_number_id', 'whatsapp_waba_id', 'whatsapp_access_token',
       'whatsapp_verify_token', 'email_provider', 'smtp_host', 'smtp_port', 'smtp_user', 'smtp_password',
       'smtp_from_name', 'smtp_from_email', 'smtp_secure', 'sms_provider', 'sms_api_key', 'sms_api_secret', 'sms_from',
       'sms_enabled', 'ai_provider', 'ai_api_url', 'ai_api_key', 'ai_model',
@@ -257,6 +258,9 @@ router.get('/integrations', async (req: AuthRequest, res) => {
       evolution: Boolean(config.evolutionUrl && config.evolutionApiKey),
       googleOAuth: Boolean(config.googleClientId && config.googleClientSecret),
       microsoftOAuth: Boolean(config.microsoftClientId && config.microsoftClientSecret),
+      metaOAuth: Boolean(config.metaAppId && config.metaAppSecret && config.metaEmbeddedConfigId),
+      metaAppId: config.metaAppId || '',
+      metaEmbeddedConfigId: config.metaEmbeddedConfigId || '',
     },
   });
 });

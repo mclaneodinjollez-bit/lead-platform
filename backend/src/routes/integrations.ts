@@ -17,6 +17,8 @@ import {
   ownerPhoneNumber,
   providerErrorMessage,
   classifyEvolutionCheckError,
+  extractWabaFromDebugToken,
+  pickPhoneNumberId,
   META_GRAPH_VERSION,
 } from '../services/whatsapp-client';
 import { EmailService } from '../services/email';
@@ -380,12 +382,202 @@ router.post('/email/disconnect', requireRole('admin'), async (req: AuthRequest, 
 });
 
 // ---------------------------------------------------------------------------
-// WhatsApp: Meta Cloud API guided connect
+// WhatsApp: Meta Embedded Signup (OAuth) — "Authorize WhatsApp" path.
+// The browser completes Meta's Facebook Login for Business flow and sends the
+// short-lived code here; we exchange it server-to-server for a business
+// token, subscribe this app to the customer's WABA with a per-tenant webhook
+// override, register the number, and store everything encrypted.
+// ---------------------------------------------------------------------------
+const metaOauthExchangeSchema = z.object({
+  code: z.string().trim().min(10).max(4000),
+  wabaId: z.string().trim().max(50).optional(),
+  phoneNumberId: z.string().trim().max(50).optional(),
+  businessId: z.string().trim().max(50).optional(),
+});
+
+router.post('/whatsapp/meta/oauth/exchange', requireRole('admin'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(metaOauthExchangeSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  const data = parsed.data;
+  const tenantId = (req as any).tenantId as string;
+
+  const appId = config.metaAppId;
+  const appSecret = config.metaAppSecret;
+  if (!appId || !appSecret) {
+    return res.status(400).json({
+      error:
+        'One-click Meta sign-in is not configured on this server yet. The administrator needs to add META_APP_ID, META_APP_SECRET and META_EMBEDDED_CONFIG_ID (see .env.example) — or use Manual setup below.',
+    });
+  }
+
+  const graph = `https://graph.facebook.com/${META_GRAPH_VERSION}`;
+
+  try {
+    const existing = (await getTenantSettings(tenantId)) || {};
+
+    // 1) Exchange the short-lived code for a business token (do this fast —
+    //    codes expire in minutes).
+    const exchRes = await axios.get(`${graph}/oauth/access_token`, {
+      params: { client_id: appId, client_secret: appSecret, code: data.code },
+      timeout: 15000,
+    });
+    let token = String(exchRes.data?.access_token || '');
+    if (!token) throw new Error('Meta did not return an access token.');
+
+    // 2) Best-effort upgrade to a long-lived token.
+    try {
+      const longRes = await axios.get(`${graph}/oauth/access_token`, {
+        params: { grant_type: 'fb_exchange_token', client_id: appId, client_secret: appSecret, fb_exchange_token: token },
+        timeout: 15000,
+      });
+      if (longRes.data?.access_token) token = String(longRes.data.access_token);
+    } catch (err) {
+      console.warn('Meta long-lived token exchange skipped:', providerErrorMessage(err));
+    }
+
+    const authHeaders = { Authorization: `Bearer ${token}` };
+
+    // 3) Validate the token belongs to our app and discover the WABA if needed.
+    let wabaId = String(data.wabaId || '').trim();
+    try {
+      const dbg = await axios.get(`${graph}/debug_token`, {
+        params: { input_token: token, access_token: `${appId}|${appSecret}` },
+        timeout: 15000,
+      });
+      const appOk = dbg.data?.data?.app_id === appId;
+      if (!appOk) {
+        return res.status(403).json({ error: 'Meta returned a token for a different app. Please try connecting again.' });
+      }
+      if (!wabaId) wabaId = extractWabaFromDebugToken(dbg.data?.data) || '';
+    } catch (err) {
+      console.warn('Meta debug_token check skipped:', providerErrorMessage(err));
+    }
+
+    // 4) Resolve the phone number id (from the flow, or via the WABA).
+    let phoneNumberId = String(data.phoneNumberId || '').trim();
+    if (!phoneNumberId && wabaId) {
+      try {
+        const phones = await axios.get(`${graph}/${encodeURIComponent(wabaId)}/phone_numbers`, {
+          params: { fields: 'id,display_phone_number,verified_name' },
+          headers: authHeaders,
+          timeout: 15000,
+        });
+        phoneNumberId = pickPhoneNumberId(phones.data) || '';
+      } catch {}
+    }
+    if (!phoneNumberId) {
+      return res.status(400).json({
+        error: 'Meta connected your business account but returned no phone number. Add a number in WhatsApp Manager, then try again — or use Manual setup.',
+      });
+    }
+
+    // 5) Phone display info (best effort).
+    let displayNumber = '';
+    let verifiedName = '';
+    try {
+      const infoRes = await axios.get(`${graph}/${encodeURIComponent(phoneNumberId)}`, {
+        params: { fields: 'display_phone_number,verified_name' },
+        headers: authHeaders,
+        timeout: 15000,
+      });
+      displayNumber = String(infoRes.data?.display_phone_number || '').trim().slice(0, 30);
+      verifiedName = String(infoRes.data?.verified_name || '').trim().slice(0, 255);
+    } catch {}
+
+    let accountName = verifiedName || displayNumber || 'WhatsApp';
+    if (data.businessId && !verifiedName) {
+      try {
+        const biz = await axios.get(`${graph}/${encodeURIComponent(String(data.businessId))}`, {
+          params: { fields: 'name' },
+          headers: authHeaders,
+          timeout: 15000,
+        });
+        if (biz.data?.name) accountName = String(biz.data.name).slice(0, 255);
+      } catch {}
+    }
+
+    const verifyToken = existing.whatsapp_verify_token || randomToken(16);
+    const webhookUrl = `${publicBaseUrl(req)}/api/webhooks/whatsapp/${tenantId}`;
+
+    // 6) Subscribe our app to this customer's WABA with a per-tenant webhook override.
+    let warning = '';
+    if (wabaId) {
+      try {
+        await axios.post(`${graph}/${encodeURIComponent(wabaId)}/subscribed_apps`, null, {
+          params: { override_callback_uri: webhookUrl, verify_token: verifyToken },
+          headers: authHeaders,
+          timeout: 15000,
+        });
+      } catch (err) {
+        console.error('Meta webhook subscription failed:', providerErrorMessage(err));
+        warning =
+          'Connected, but automatic webhook subscription failed. In Meta WhatsApp > Configuration, set the Callback URL and Verify Token shown below, then subscribe to the messages field.';
+      }
+    }
+
+    // 7) Register the number for Cloud API use (best effort; already-registered is fine).
+    let registerPin = String(existing.whatsapp_register_pin || '').trim();
+    if (!registerPin) registerPin = String(Math.floor(100000 + Math.random() * 900000));
+    try {
+      await axios.post(
+        `${graph}/${encodeURIComponent(phoneNumberId)}/register`,
+        { messaging_product: 'whatsapp', pin: registerPin },
+        { headers: { ...authHeaders, 'Content-Type': 'application/json' }, timeout: 15000 }
+      );
+    } catch (err) {
+      console.warn('WhatsApp number registration skipped (may already be registered):', providerErrorMessage(err));
+    }
+
+    const fields: Record<string, any> = {
+      whatsapp_provider: 'meta_cloud',
+      whatsapp_phone_number_id: phoneNumberId,
+      whatsapp_access_token: encrypt(token),
+      whatsapp_verify_token: verifyToken,
+      whatsapp_webhook_secret: encrypt(appSecret),
+      whatsapp_phone_number: displayNumber || existing.whatsapp_phone_number || null,
+      whatsapp_connected_at: new Date(),
+      whatsapp_connected_account: accountName.slice(0, 255),
+    };
+    if (wabaId) fields.whatsapp_waba_id = wabaId;
+    if (registerPin) fields.whatsapp_register_pin = encrypt(registerPin);
+    await updateTenantSettings(tenantId, fields);
+
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'integration.whatsapp_connected',
+      entityType: 'tenant_settings',
+      entityId: tenantId,
+      details: { provider: 'meta_oauth', phone_number_id: phoneNumberId, waba_id: wabaId || null },
+    });
+
+    return res.json({
+      ok: true,
+      account: { phone_number_id: phoneNumberId, display_phone_number: displayNumber, verified_name: accountName },
+      webhook_url: webhookUrl,
+      verify_token: verifyToken,
+      warning: warning || null,
+      message: `Connected ${accountName} via Meta.`,
+    });
+  } catch (err: any) {
+    console.error('Meta OAuth exchange error:', err?.response?.data || err?.message || err);
+    if (err?.response) {
+      return res.status(502).json({
+        error: `Meta sign-in exchange failed: ${providerErrorMessage(err)} The code may have expired — please try connecting again.`,
+      });
+    }
+    return res.status(500).json({ error: errorDetail(err, 'Could not complete Meta sign-in.') });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// WhatsApp: Meta Cloud API guided connect (manual)
 // ---------------------------------------------------------------------------
 const metaConnectSchema = z.object({
   phone_number_id: z.string().trim().min(5, 'Enter the Phone Number ID from Meta').max(100),
   access_token: z.string().trim().min(10, 'Enter the WhatsApp access token').max(4000),
   app_secret: z.string().trim().max(500).optional(),
+  waba_id: z.string().trim().max(50).optional(),
 });
 
 router.post('/whatsapp/meta/connect', requireRole('admin'), async (req: AuthRequest, res) => {
@@ -432,6 +624,7 @@ router.post('/whatsapp/meta/connect', requireRole('admin'), async (req: AuthRequ
       whatsapp_connected_account: (verifiedName || displayNumber || 'WhatsApp').slice(0, 255),
     };
     if (appSecret) fields.whatsapp_webhook_secret = encrypt(appSecret);
+    if (data.waba_id) fields.whatsapp_waba_id = data.waba_id;
     await updateTenantSettings(tenantId, fields);
 
     await auditLog({

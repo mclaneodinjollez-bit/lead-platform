@@ -52,6 +52,12 @@ export const config = {
   // VITE_FIREBASE_API_KEY; the project id is public and used to verify tokens).
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || 'halo-halo-b40cb',
 
+  // Meta WhatsApp Embedded Signup (OAuth). App ID + config ID are public;
+  // the app secret stays server-side only.
+  metaAppId: process.env.META_APP_ID || '',
+  metaAppSecret: process.env.META_APP_SECRET || '',
+  metaEmbeddedConfigId: process.env.META_EMBEDDED_CONFIG_ID || '',
+
   // Platform-level FREE AI providers. When a workspace has no key of its own,
   // the assistant falls back to one of these server keys (free tiers).
   groqApiKey: process.env.GROQ_API_KEY || '',

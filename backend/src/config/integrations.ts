@@ -64,6 +64,7 @@ export const INTEGRATIONS: IntegrationChannel[] = [
         require: ['whatsapp_phone_number_id', 'whatsapp_access_token'],
         fields: [
           { key: 'whatsapp_phone_number_id', label: 'Phone Number ID', placeholder: '123456789012345', help: 'Shown in Meta > WhatsApp > API Setup.' },
+          { key: 'whatsapp_waba_id', label: 'WhatsApp Business Account ID (WABA ID)', placeholder: '123456789012345', help: 'Optional. Shown in Meta > WhatsApp > API Setup. Used for templates and account management.' },
           { key: 'whatsapp_access_token', label: 'Access Token', secret: true, placeholder: 'EAAG...', help: 'Use a permanent system user token so it does not expire.' },
           { key: 'whatsapp_phone_number', label: 'Display phone number', placeholder: '+254712345678' },
           { key: 'whatsapp_verify_token', label: 'Webhook verify token', placeholder: 'my-secret-word', help: 'Type any word here. Use the same word in the Meta webhook settings.' },
