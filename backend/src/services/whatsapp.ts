@@ -952,7 +952,13 @@ async function processLeadMessage(
         await sendBotReply(tenantId, service, lead, conv, buildWelcomeMessage(settings, nextDef));
         return;
       }
-      await sendBotReply(tenantId, service, lead, conv, baseWelcomeMessage(settings));
+      // A substantive first message goes straight to the AI, which greets and
+      // answers in one reply. Sending a canned hello first made the bot send
+      // two messages back to back and feel robotic. The canned welcome is only
+      // the fallback when no AI provider is configured.
+      if (!aiReady) {
+        await sendBotReply(tenantId, service, lead, conv, baseWelcomeMessage(settings));
+      }
     }
 
     // Every field is already present (e.g. a manually created lead who wrote in).
