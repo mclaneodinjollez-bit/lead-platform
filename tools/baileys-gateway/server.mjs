@@ -138,6 +138,12 @@ async function initInstance(name) {
       browser: Browsers.macOS('Chrome'),
       markOnlineOnConnect: false,
       syncFullHistory: false,
+      // Keep the socket alive long enough to type a pairing code into the
+      // phone. The default (60s) closes the connection and invalidates the
+      // code just as the user starts entering it.
+      qrTimeout: 300000,
+      connectTimeoutMs: 60000,
+      keepAliveIntervalMs: 25000,
     });
     record.sock = sock;
 

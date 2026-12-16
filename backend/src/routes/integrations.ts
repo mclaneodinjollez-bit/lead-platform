@@ -206,6 +206,44 @@ router.get('/email/oauth/:provider/callback', async (req: Request, res: Response
   }
 });
 
+// Gateway self-registration. The WhatsApp gateway posts its current public
+// address here whenever it starts, so a moved tunnel is picked up instantly
+// with no redeploy and no manual step. Before trusting the address we call it
+// back and make sure it is a Halo gateway that accepts the supplied key.
+const gatewayAnnounceSchema = z.object({
+  url: z.string().trim().min(8).max(500),
+  key: z.string().trim().min(8).max(500),
+});
+
+router.post('/whatsapp/gateway/announce', async (req: Request, res) => {
+  const parsed = parseBody(gatewayAnnounceSchema, req.body || {});
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  const url = parsed.data.url.trim().replace(/\/$/, '');
+  if (!/^https?:\/\//i.test(url)) {
+    return res.status(400).json({ error: 'The gateway address must start with http:// or https://' });
+  }
+  try {
+    const probe = await axios.get(`${url}/`, { timeout: 15000 });
+    if (String(probe.data?.service || '') !== 'halo-baileys-gateway') {
+      return res.status(400).json({ error: 'That address is not a Halo gateway.' });
+    }
+    const authed = await axios.get(`${url}/instance/fetchInstances`, {
+      headers: { apikey: parsed.data.key },
+      timeout: 15000,
+    });
+    if (!Array.isArray(authed.data)) {
+      return res.status(401).json({ error: 'The gateway rejected the key.' });
+    }
+    const saved = await saveEvolutionTarget({ url, key: parsed.data.key });
+    const connected = authed.data.filter((i: any) => String(i?.state || '') === 'open').length;
+    console.log(`gateway announced: ${url} (${authed.data.length} instance(s), ${connected} connected)`);
+    return res.json({ ok: true, url: saved.url, instances: authed.data.length, connected });
+  } catch (err: any) {
+    console.error('Gateway announce failed:', err?.response?.data || err?.message || err);
+    return res.status(502).json({ error: errorDetail(err, 'Could not reach that gateway address.') });
+  }
+});
+
 // Everything below requires a logged-in staff session scoped to a tenant.
 router.use(authenticate);
 router.use(tenantScope);
