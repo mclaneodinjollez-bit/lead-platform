@@ -487,8 +487,9 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     setEvoCheck({ status: 'checking', message: '' });
     try {
       const body: Record<string, string> = {};
-      const url = evoForm.api_url.trim();
-      const key = evoForm.api_key.trim();
+      // Managed platform server: never send the tenant's saved (possibly old) URL/key.
+      const url = platform.evolution ? '' : evoForm.api_url.trim();
+      const key = platform.evolution ? '' : evoForm.api_key.trim();
       if (url) body.api_url = url;
       if (key) body.api_key = key;
       const res = await api.post('/integrations/whatsapp/evolution/check', body);
@@ -507,8 +508,9 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     clearResult('whatsapp');
     try {
       const body: Record<string, string> = {};
-      const url = evoForm.api_url.trim();
-      const key = evoForm.api_key.trim();
+      // Managed platform server: never send the tenant's saved (possibly old) URL/key.
+      const url = platform.evolution ? '' : evoForm.api_url.trim();
+      const key = platform.evolution ? '' : evoForm.api_key.trim();
       if (url) body.api_url = url;
       if (key) body.api_key = key;
       const res = await api.post('/integrations/whatsapp/evolution/connect', body);
