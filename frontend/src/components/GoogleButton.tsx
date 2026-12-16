@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { firebaseConfigured, signInWithGoogleFirebase } from '../services/firebaseAuth';
+import { firebaseConfigured, signInWithGoogleFirebase, completeGoogleRedirect } from '../services/firebaseAuth';
 
 interface Props {
   mode: 'login' | 'register';
@@ -80,6 +80,30 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
     return () => window.removeEventListener('message', onMessage);
   }, [loginWithToken, onError, onSuccess]);
 
+  // Finish a full-page redirect sign-in (used when pop-ups are blocked). The
+  // browser returns to this screen, so the token has to be picked up here.
+  useEffect(() => {
+    if (!firebaseConfigured) return;
+    let alive = true;
+    (async () => {
+      const result = await completeGoogleRedirect();
+      if (!alive || !result) return;
+      setBusy(true);
+      try {
+        const res = await api.post('/auth/firebase', { idToken: result.idToken, mode });
+        loginWithToken(String(res.data.token));
+        onSuccess?.();
+      } catch (err: any) {
+        onError?.(friendlyFirebaseError(err));
+      } finally {
+        if (alive) setBusy(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [mode, loginWithToken, onSuccess, onError]);
+
   const start = async () => {
     if (busy) return;
 
@@ -92,6 +116,8 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
         loginWithToken(String(res.data.token));
         onSuccess?.();
       } catch (err: any) {
+        // Redirect fallback: the browser is leaving for Google, so keep quiet.
+        if (String(err?.code || '') === 'halo/redirecting') return;
         onError?.(friendlyFirebaseError(err));
       } finally {
         setBusy(false);

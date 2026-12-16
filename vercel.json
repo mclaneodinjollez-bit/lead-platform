@@ -13,6 +13,8 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/health", "destination": "/api/index" },
+    { "source": "/__/auth/(.*)", "destination": "https://halo-halo-b40cb.firebaseapp.com/__/auth/$1" },
+    { "source": "/__/firebase/(.*)", "destination": "https://halo-halo-b40cb.firebaseapp.com/__/firebase/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
