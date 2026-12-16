@@ -350,7 +350,7 @@ export default function Assistant() {
       });
       setProviderTestResult({
         ok: true,
-        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}”.`,
+        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}”.${provider.ai_api_key ? ' Tap Save provider to keep this key.' : ''}`,
       });
     } catch (err: any) {
       setProviderTestResult({

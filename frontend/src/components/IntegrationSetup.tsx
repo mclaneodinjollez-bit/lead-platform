@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../api/client';
 import {
   CheckCircle2,
@@ -158,6 +159,18 @@ const EMAIL_PROVIDER_STEPS: Record<string, string[]> = {
   ],
 };
 
+// Translate common SMTP failures into plain instructions for non-technical users.
+function friendlyEmailError(err: any): string {
+  const raw = apiError(err, 'Could not connect this mailbox.');
+  if (/535|badcredentials|invalid login|authentication failed|invalid credentials/i.test(raw)) {
+    return 'The mail server refused that login. For Gmail or Outlook, use an App Password (see the numbered steps above) — your normal account password will not work.';
+  }
+  if (/ECONNREFUSED|ETIMEDOUT|ENOTFOUND|Network Error|Failed to fetch/i.test(raw)) {
+    return 'Could not reach the mail server. Check the server address and port in Advanced setup, then try again.';
+  }
+  return raw;
+}
+
 function presetField(provider: Provider | undefined, key: string): any {
   return provider?.fields.find((f) => f.key === key)?.value;
 }
@@ -194,6 +207,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   const [evoCheck, setEvoCheck] = useState<{ status: 'idle' | 'checking' | 'ok' | 'error'; message: string } | null>(null);
   const [showEmailPassword, setShowEmailPassword] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState<Record<string, boolean>>({});
+  const [platformFreeAvailable, setPlatformFreeAvailable] = useState(false);
+  const statusCheckedRef = useRef(false);
   const [openChannels, setOpenChannels] = useState<Record<string, boolean>>({});
   const channelsInitRef = useRef(false);
   const toggleChannel = (id: string) =>
@@ -240,9 +255,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
   useEffect(() => {
     let alive = true;
-    api
-      .get('/settings/integrations')
-      .then((res) => {
+    Promise.all([api.get('/settings/integrations'), api.get('/settings/ai-providers').catch(() => null)])
+      .then(([res, providersRes]) => {
         if (!alive) return;
         setChannels(Array.isArray(res.data?.channels) ? res.data.channels : []);
         setWebhooks(res.data?.webhooks || {});
@@ -252,6 +266,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           googleOAuth: Boolean(p.googleOAuth),
           microsoftOAuth: Boolean(p.microsoftOAuth),
         });
+        setPlatformFreeAvailable(Boolean(providersRes?.data?.platformFree?.available));
       })
       .catch((err: any) => {
         if (alive) setCatalogError(apiError(err, 'Could not load the integration options. Refresh the page and try again.'));
@@ -263,6 +278,28 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
       alive = false;
     };
   }, []);
+
+  // If WhatsApp was linked earlier (e.g. QR scanned in a previous visit),
+  // refresh the connected badge automatically once on load.
+  useEffect(() => {
+    if (statusCheckedRef.current || channels.length === 0) return;
+    if (settings?.whatsapp_provider !== 'evolution' || settings?.whatsapp_connected_at) {
+      statusCheckedRef.current = true;
+      return;
+    }
+    statusCheckedRef.current = true;
+    api
+      .get('/integrations/whatsapp/evolution/status')
+      .then(async (res) => {
+        if (res.data?.connected) {
+          try {
+            const fresh = await api.get('/settings');
+            onSavedRef.current(fresh.data?.settings || {});
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, [channels, settings]);
 
   // Open the first channel that still needs setup; connected ones stay collapsed.
   useEffect(() => {
@@ -374,7 +411,13 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     channel.providers.find((p) => p.id === draft[channel.provider_key]) || channel.providers[0];
 
   const actualWaProvider: WaMethod = settings?.whatsapp_provider === 'meta_cloud' ? 'meta_cloud' : 'evolution';
-  const waMethod: WaMethod = waMethodOverride ?? actualWaProvider;
+  const waMethod: WaMethod =
+    waMethodOverride ??
+    (actualWaProvider === 'meta_cloud'
+      ? 'meta_cloud'
+      : !platform.evolution && !settings?.whatsapp_api_url && !settings?.whatsapp_connected_at
+        ? 'meta_cloud'
+        : 'evolution');
   const whatsappConnected = Boolean(settings?.whatsapp_connected_at);
   const emailAuthType = String(settings?.email_auth_type || 'smtp');
   const emailConnected =
@@ -693,7 +736,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     } catch (err: any) {
       setResult((prev) => ({
         ...prev,
-        email: { ok: false, text: apiError(err, 'Could not connect this mailbox.') },
+        email: { ok: false, text: friendlyEmailError(err) },
       }));
     } finally {
       setBusy(null);
@@ -993,6 +1036,12 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   const smsProvider = smsChannel ? providerOf(smsChannel) : null;
   const smsConfigured = Boolean(smsProvider && smsProvider.require.every((key) => Boolean(draft[key])));
   const testDoneAny = Boolean(testDone.whatsapp || testDone.email || testDone.sms);
+  const aiConfigured = Boolean(
+    settings?.ai_api_key === MASK ||
+      platformFreeAvailable ||
+      settings?.ai_provider === 'ollama' ||
+      settings?.ai_provider === 'lmstudio'
+  );
   const setupDoneCount = [whatsappConnected, emailConnected, testDoneAny].filter(Boolean).length;
 
   return (
@@ -1142,6 +1191,20 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
             {openChannels.whatsapp && (
               <>
 
+            {whatsappConnected && !aiConfigured && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl bg-emerald-50 p-3.5 text-sm leading-relaxed text-emerald-900 ring-1 ring-emerald-200">
+                <ShieldCheck size={17} className="mt-0.5 shrink-0" />
+                <span className="min-w-0 break-words">
+                  <strong>WhatsApp is connected — one more step:</strong> real AI replies need an AI provider.
+                  Until you connect one, customers receive short holding replies. It takes about 2 minutes with a
+                  free key.{' '}
+                  <Link to="/assistant" className="font-bold text-emerald-700 underline">
+                    Connect free AI in the AI Assistant studio
+                  </Link>
+                </span>
+              </div>
+            )}
+
             {whatsappConnected && (
               <div className="mt-4 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
@@ -1218,6 +1281,13 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                     <li key={step} className="rounded-full bg-emerald-50 px-2 py-1.5 text-emerald-800">{step}</li>
                   ))}
                 </ol>
+                {!platform.evolution && (
+                  <p className="mb-3 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
+                    <strong>No Evolution server yet?</strong> QR setup needs a small server program you run yourself
+                    (Docker/VPS). If you don’t have one, choose <strong>Official Meta number</strong> above instead —
+                    it works straight from Meta with nothing to host.
+                  </p>
+                )}
                 <p className="text-sm text-gray-600">
                   Click connect and scan the QR code with the business phone in WhatsApp &gt; Linked devices &gt; Link a
                   device. The webhook is set up automatically.

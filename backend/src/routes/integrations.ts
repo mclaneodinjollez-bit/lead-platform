@@ -532,7 +532,7 @@ router.post('/whatsapp/evolution/check', requireRole('admin'), async (req: AuthR
     });
 
     try {
-      await service.findInstance('__halo_health_check__');
+      await service.listInstances();
       return res.json({
         ok: true,
         state: 'ok',

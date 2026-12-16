@@ -292,6 +292,17 @@ export class WhatsAppService {
     }
   }
 
+  // List instances (used by the setup pre-flight check: a successful response
+  // proves the server is reachable and the API key is accepted).
+  async listInstances(): Promise<any> {
+    if (!this.apiUrl || !this.apiKey) throw new Error('Evolution API URL or API key is missing');
+    const res = await axios.get(`${this.apiUrl}/instance/fetchInstances`, {
+      headers: this.headers(),
+      timeout: 15000,
+    });
+    return res.data;
+  }
+
   // Find an instance by name (used to make setup safe to retry).
   async findInstance(name = this.instanceName): Promise<any | null> {
     if (!this.apiUrl || !this.apiKey || !name) return null;

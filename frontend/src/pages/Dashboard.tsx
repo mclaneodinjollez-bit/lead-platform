@@ -27,12 +27,22 @@ export default function Dashboard() {
   const { user } = useAuth();
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [aiMissing, setAiMissing] = useState(false);
 
   useEffect(() => {
-    api.get('/dashboard/stats').then((res) => {
-      setStats(res.data);
-      setLoading(false);
-    }).catch(() => setLoading(false));
+    Promise.all([
+      api.get('/dashboard/stats'),
+      api.get('/settings').catch(() => null),
+      api.get('/settings/ai-providers').catch(() => null),
+    ])
+      .then(([statsRes, settingsRes, providersRes]) => {
+        setStats(statsRes.data);
+        const s = settingsRes?.data?.settings || {};
+        const localProvider = s.ai_provider === 'ollama' || s.ai_provider === 'lmstudio';
+        const connected = s.ai_api_key === '***encrypted***' || localProvider || Boolean(providersRes?.data?.platformFree?.available);
+        setAiMissing(!connected);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   if (loading) {
@@ -87,6 +97,23 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {aiMissing && (
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-950 sm:flex-row sm:items-center">
+          <BotLogo size={44} className="shrink-0" />
+          <p className="min-w-0 flex-1 break-words text-sm leading-relaxed">
+            <strong>AI replies aren’t connected yet.</strong> WhatsApp and email will send short holding replies
+            until an AI provider is added. Connect a free one (Groq/OpenRouter/Gemini — about 2 minutes, no card)
+            or a local model.
+          </p>
+          <Link
+            to="/assistant"
+            className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+          >
+            Connect free AI
+          </Link>
+        </div>
+      )}
 
       {/* Stat cards */}
       <div className="mb-5 grid grid-cols-2 gap-3 sm:mb-6 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5">
