@@ -410,6 +410,13 @@ CREATE TABLE IF NOT EXISTS ai_usage_daily (
     PRIMARY KEY (tenant_id, day)
 );
 
+-- Platform-wide UI-managed settings (e.g. Meta OAuth app credentials set by the super admin).
+CREATE TABLE IF NOT EXISTS platform_config (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Tenant knowledge base: approved facts the assistant may use (FAQs, policies, pricing notes).
 CREATE TABLE IF NOT EXISTS knowledge_items (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

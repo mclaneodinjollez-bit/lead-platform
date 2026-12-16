@@ -10,6 +10,7 @@ import { findProvider } from '../config/integrations';
 import { encrypt } from '../utils/crypto';
 import auditLog from '../utils/audit';
 import { parseBody } from '../utils/validation';
+import { getMetaOAuthConfig, saveMetaOAuthConfig } from '../services/platform-config';
 import { getTenantSettings } from '../services/tenant-settings';
 import {
   WhatsAppService,
@@ -395,18 +396,59 @@ const metaOauthExchangeSchema = z.object({
   businessId: z.string().trim().max(50).optional(),
 });
 
+const metaOauthConfigSchema = z.object({
+  appId: z.string().trim().max(60).optional(),
+  appSecret: z.string().trim().max(500).optional(),
+  configId: z.string().trim().max(60).optional(),
+});
+
+// Super admin only: save the platform's Meta app credentials (from the
+// super admin's own Meta app) so every workspace can use one-click sign-in.
+// The secret is stored encrypted and never sent back to the browser.
+router.post('/whatsapp/meta/oauth/config', requireRole('super_admin'), async (req: AuthRequest, res) => {
+  const parsed = parseBody(metaOauthConfigSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  try {
+    const saved = await saveMetaOAuthConfig({
+      appId: parsed.data.appId,
+      appSecret: parsed.data.appSecret,
+      configId: parsed.data.configId,
+    });
+    await auditLog({
+      tenantId: (req as any).tenantId,
+      userId: req.user!.id,
+      action: 'settings.meta_oauth_config_updated',
+      entityType: 'platform_config',
+      entityId: 'meta_oauth',
+      details: {
+        app_id_saved: Boolean(saved.appId),
+        app_secret_saved: saved.secretSaved,
+        config_id_saved: Boolean(saved.configId),
+      },
+    });
+    res.json({
+      ok: true,
+      metaOAuth: Boolean(saved.appId && saved.appSecret && saved.configId),
+      metaAppId: saved.appId,
+      metaEmbeddedConfigId: saved.configId,
+      metaSecretSaved: saved.secretSaved,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Could not save the Meta app values.' });
+  }
+});
+
 router.post('/whatsapp/meta/oauth/exchange', requireRole('admin'), async (req: AuthRequest, res) => {
   const parsed = parseBody(metaOauthExchangeSchema, req.body);
   if (!parsed.ok) return res.status(400).json({ error: parsed.error });
   const data = parsed.data;
   const tenantId = (req as any).tenantId as string;
 
-  const appId = config.metaAppId;
-  const appSecret = config.metaAppSecret;
+  const { appId, appSecret } = await getMetaOAuthConfig();
   if (!appId || !appSecret) {
     return res.status(400).json({
       error:
-        'One-click Meta sign-in is not configured on this server yet. The administrator needs to add META_APP_ID, META_APP_SECRET and META_EMBEDDED_CONFIG_ID (see .env.example) — or use Manual setup below.',
+        'One-click Meta sign-in is not set up yet. The platform owner (super admin) can add the Meta app values in Settings > WhatsApp > Connect with Meta (OAuth) — or use Manual setup below.',
     });
   }
 

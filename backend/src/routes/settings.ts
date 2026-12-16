@@ -20,6 +20,7 @@ import { getAIResponse, testAiProvider, getAiUsageToday } from '../services/ai';
 import { AI_PROVIDER_PRESETS, anyPlatformFreeKey } from '../config/ai-providers';
 import { normalizeBotRules, normalizeCollectFields, normalizeHandoffKeywords } from '../utils/bot-config';
 import { parseBody } from '../utils/validation';
+import { getMetaOAuthConfig } from '../services/platform-config';
 
 const router = Router();
 router.use(authenticate);
@@ -249,6 +250,12 @@ router.get('/integrations', async (req: AuthRequest, res) => {
   const tenantId = (req as any).tenantId;
   // Meta and other providers must reach this URL from the internet.
   const base = (config.baseUrl || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const metaOAuthCfg = await getMetaOAuthConfig().catch(() => ({
+    appId: config.metaAppId || '',
+    appSecret: config.metaAppSecret || '',
+    configId: config.metaEmbeddedConfigId || '',
+    secretSaved: Boolean(config.metaAppSecret),
+  }));
   res.json({
     channels: INTEGRATIONS,
     webhooks: {
@@ -258,9 +265,11 @@ router.get('/integrations', async (req: AuthRequest, res) => {
       evolution: Boolean(config.evolutionUrl && config.evolutionApiKey),
       googleOAuth: Boolean(config.googleClientId && config.googleClientSecret),
       microsoftOAuth: Boolean(config.microsoftClientId && config.microsoftClientSecret),
-      metaOAuth: Boolean(config.metaAppId && config.metaAppSecret && config.metaEmbeddedConfigId),
-      metaAppId: config.metaAppId || '',
-      metaEmbeddedConfigId: config.metaEmbeddedConfigId || '',
+      metaOAuth: Boolean(metaOAuthCfg.appId && metaOAuthCfg.appSecret && metaOAuthCfg.configId),
+      metaAppId: metaOAuthCfg.appId || '',
+      metaEmbeddedConfigId: metaOAuthCfg.configId || '',
+      metaSecretSaved: metaOAuthCfg.secretSaved,
+      metaConfigEditable: req.user?.role === 'super_admin',
     },
   });
 });

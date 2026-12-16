@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Mail,
   QrCode,
@@ -59,6 +60,8 @@ interface Platform {
   metaOAuth?: boolean;
   metaAppId?: string;
   metaEmbeddedConfigId?: string;
+  metaSecretSaved?: boolean;
+  metaConfigEditable?: boolean;
 }
 
 interface Notice {
@@ -87,7 +90,7 @@ interface MetaInfo {
 }
 
 type ChannelId = 'whatsapp' | 'email' | 'sms';
-type WaMethod = 'evolution' | 'meta_cloud';
+type WaMethod = 'evolution' | 'meta_cloud' | 'meta_oauth';
 
 interface Props {
   settings: any;
@@ -229,6 +232,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
   // WhatsApp Meta state
   const [metaForm, setMetaForm] = useState({ phone_number_id: '', access_token: '', app_secret: '', waba_id: '' });
+  const [metaOauthForm, setMetaOauthForm] = useState({ appId: '', appSecret: '', configId: '' });
   const [metaInfo, setMetaInfo] = useState<MetaInfo | null>(null);
 
   // Email app-password form state
@@ -257,6 +261,14 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
   }, [settings?.whatsapp_api_url]);
 
   useEffect(() => {
+    setMetaOauthForm((form) => ({
+      ...form,
+      appId: platform.metaAppId || form.appId,
+      configId: platform.metaEmbeddedConfigId || form.configId,
+    }));
+  }, [platform.metaAppId, platform.metaEmbeddedConfigId]);
+
+  useEffect(() => {
     let alive = true;
     Promise.all([api.get('/settings/integrations'), api.get('/settings/ai-providers').catch(() => null)])
       .then(([res, providersRes]) => {
@@ -271,6 +283,8 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
           metaOAuth: Boolean(p.metaOAuth),
           metaAppId: String(p.metaAppId || ''),
           metaEmbeddedConfigId: String(p.metaEmbeddedConfigId || ''),
+          metaSecretSaved: Boolean(p.metaSecretSaved),
+          metaConfigEditable: Boolean(p.metaConfigEditable),
         });
         setPlatformFreeAvailable(Boolean(providersRes?.data?.platformFree?.available));
       })
@@ -601,7 +615,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
     if (!appId || !configId) {
       setResult((prev) => ({
         ...prev,
-        whatsapp: { ok: false, text: 'One-click Meta sign-in is not configured on this server yet. Use Manual setup below.' },
+        whatsapp: { ok: false, text: 'One-click Meta sign-in is not set up yet. The platform owner adds the Meta app once in the Connect with Meta (OAuth) tab above — or use Manual setup.' },
       }));
       return;
     }
@@ -664,6 +678,46 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
         ...prev,
         whatsapp: { ok: false, text: apiError(err, 'Could not start Meta sign-in.') },
       }));
+      setBusy(null);
+    }
+  };
+
+  // Super admin: save the platform Meta app (App ID / secret / Embedded Signup
+  // config ID) once, so every workspace can use one-click Meta sign-in.
+  const saveMetaOauthConfig = async () => {
+    if (!canEdit || busy) return;
+    setBusy('meta-oauth-config');
+    clearResult('whatsapp');
+    try {
+      const res = await api.post('/integrations/whatsapp/meta/oauth/config', {
+        appId: metaOauthForm.appId.trim(),
+        appSecret: metaOauthForm.appSecret.trim(),
+        configId: metaOauthForm.configId.trim(),
+      });
+      const data = res.data || {};
+      setPlatform((prev) => ({
+        ...prev,
+        metaOAuth: Boolean(data.metaOAuth),
+        metaAppId: String(data.metaAppId || metaOauthForm.appId),
+        metaEmbeddedConfigId: String(data.metaEmbeddedConfigId || metaOauthForm.configId),
+        metaSecretSaved: Boolean(data.metaSecretSaved),
+      }));
+      setMetaOauthForm((form) => ({ ...form, appSecret: '' }));
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: {
+          ok: true,
+          text: data.metaOAuth
+            ? 'Meta app saved. One-click connect is now live — use Connect with Meta below.'
+            : 'Meta app values saved. Add all three (App ID, App Secret, Configuration ID) to switch one-click connect on.',
+        },
+      }));
+    } catch (err: any) {
+      setResult((prev) => ({
+        ...prev,
+        whatsapp: { ok: false, text: apiError(err, 'Could not save the Meta app values.') },
+      }));
+    } finally {
       setBusy(null);
     }
   };
@@ -1355,7 +1409,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
 
             <div className="mt-5">
               <p className={labelClass}>Choose how to connect</p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="tablist" aria-label="WhatsApp connection method">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="tablist" aria-label="WhatsApp connection method">
                 <button
                   type="button"
                   role="tab"
@@ -1371,6 +1425,23 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-gray-900">Scan QR with your phone</span>
                     <span className="mt-0.5 block text-xs text-gray-500">Easiest — no Meta app needed. Scan once with WhatsApp on the business phone.</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={waMethod === 'meta_oauth'}
+                  onClick={() => setWaMethodOverride('meta_oauth')}
+                  className={`flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors ${
+                    waMethod === 'meta_oauth'
+                      ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                      : 'border-gray-200 bg-white hover:bg-gray-50'
+                  }`}
+                >
+                  <KeyRound size={18} className={`mt-0.5 shrink-0 ${waMethod === 'meta_oauth' ? 'text-emerald-700' : 'text-gray-500'}`} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-gray-900">Connect with Meta (OAuth)</span>
+                    <span className="mt-0.5 block text-xs text-gray-500">One-click Facebook sign-in. Pick your business and number — nothing to paste.</span>
                   </span>
                 </button>
                 <button
@@ -1506,14 +1577,18 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
               </div>
             )}
 
-            {waMethod === 'meta_cloud' && (
+            {waMethod === 'meta_oauth' && (
               <div className="mt-4 rounded-lg border border-gray-200 p-3 sm:p-4">
+                <ol className="mb-3 grid grid-cols-3 gap-2 text-center text-[11px] font-semibold text-gray-600">
+                  {['1. Sign in with Facebook', '2. Pick business & number', '3. You are live'].map((step) => (
+                    <li key={step} className="rounded-full bg-emerald-50 px-2 py-1.5 text-emerald-800">{step}</li>
+                  ))}
+                </ol>
                 {platform.metaOAuth ? (
-                  <div className="mb-4 rounded-xl bg-emerald-50/70 p-4 ring-1 ring-emerald-100">
-                    <p className="text-sm font-semibold text-gray-900">Fastest: connect with Meta</p>
-                    <p className="mt-1 break-words text-xs leading-relaxed text-gray-600">
+                  <div className="rounded-xl bg-emerald-50/70 p-4 ring-1 ring-emerald-100">
+                    <p className="text-sm text-gray-700">
                       Sign in with Facebook, pick or create your WhatsApp business account and number — Halo fills
-                      everything in automatically. No tokens to copy.
+                      everything in automatically. No tokens to copy, nothing to host.
                     </p>
                     <button
                       type="button"
@@ -1524,7 +1599,7 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                       {busy === 'whatsapp-meta-oauth' ? (
                         <Loader2 size={16} className="shrink-0 animate-spin" />
                       ) : (
-                        <ShieldCheck size={16} className="shrink-0" />
+                        <KeyRound size={16} className="shrink-0" />
                       )}
                       {busy === 'whatsapp-meta-oauth'
                         ? 'Waiting for Meta...'
@@ -1532,16 +1607,124 @@ export default function IntegrationSetup({ settings, canEdit, onSaved }: Props) 
                           ? 'Reconnect with Meta'
                           : 'Connect with Meta'}
                     </button>
-                    <p className="mt-3 text-center text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-                      or connect manually below
+                    <p className="mt-2 text-xs text-gray-500">
+                      While the Meta app is in Development, only app test users can connect. Put the app Live when
+                      you are ready for any customer to use this.
                     </p>
                   </div>
                 ) : (
-                  <p className="mb-3 rounded-xl bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-900">
-                    One-click Meta connect isn’t turned on by the server owner yet — use <strong>Manual setup</strong> below
-                    (copy three values from your Meta app).
-                  </p>
+                  <div>
+                    <p className="rounded-xl bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-900">
+                      <strong>One-time setup by the platform owner</strong> (about 5 minutes, once — then every
+                      workspace gets the one-click button):
+                    </p>
+                    <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-gray-700">
+                      <li>
+                        Open{' '}
+                        <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline">
+                          Meta for Developers <ExternalLink size={11} />
+                        </a>{' '}
+                        , sign in with Facebook, then <strong>My Apps → Create App</strong> and choose a business type.
+                      </li>
+                      <li>
+                        Add the <strong>WhatsApp</strong> use case, then add <strong>Facebook Login for Business</strong>{' '}
+                        with permissions <code>whatsapp_business_management</code> and <code>whatsapp_business_messaging</code>.
+                      </li>
+                      <li>
+                        In that Facebook Login config, <strong>Create configuration</strong> (Embedded Signup) and copy
+                        its <strong>Configuration ID</strong>. The <strong>App ID</strong> is at the top of the app page.
+                      </li>
+                      <li><strong>App Settings → Basic → App Secret → Show</strong>, then copy the secret.</li>
+                      <li>Paste the three values below and tap <strong>Save Meta app</strong>.</li>
+                    </ol>
+                  </div>
                 )}
+                {platform.metaConfigEditable ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void saveMetaOauthConfig();
+                    }}
+                    className="mt-4 space-y-3"
+                  >
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="min-w-0">
+                        <label htmlFor="meta-oauth-app-id" className={labelClass}>Meta App ID</label>
+                        <input
+                          id="meta-oauth-app-id"
+                          type="text"
+                          className={fieldClass}
+                          placeholder="123456789012345"
+                          value={metaOauthForm.appId}
+                          disabled={!canEdit}
+                          onChange={(e) => setMetaOauthForm((form) => ({ ...form, appId: e.target.value }))}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label htmlFor="meta-oauth-config-id" className={labelClass}>Embedded Signup Configuration ID</label>
+                        <input
+                          id="meta-oauth-config-id"
+                          type="text"
+                          className={fieldClass}
+                          placeholder="987654321098765"
+                          value={metaOauthForm.configId}
+                          disabled={!canEdit}
+                          onChange={(e) => setMetaOauthForm((form) => ({ ...form, configId: e.target.value }))}
+                        />
+                      </div>
+                      <div className="min-w-0 sm:col-span-2">
+                        <label htmlFor="meta-oauth-secret" className={labelClass}>App Secret</label>
+                        <input
+                          id="meta-oauth-secret"
+                          type="password"
+                          autoComplete="new-password"
+                          className={fieldClass}
+                          placeholder={platform.metaSecretSaved ? 'Saved securely. Leave blank to keep it.' : 'App secret from Meta'}
+                          value={metaOauthForm.appSecret}
+                          disabled={!canEdit}
+                          onChange={(e) => setMetaOauthForm((form) => ({ ...form, appSecret: e.target.value }))}
+                        />
+                        <p className="mt-1 text-xs text-gray-500">Stored encrypted on the server. Never shown again.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={!canEdit || Boolean(busy)}
+                      className={`${primaryButton} w-full sm:w-auto`}
+                    >
+                      {busy === 'meta-oauth-config' ? (
+                        <Loader2 size={16} className="shrink-0 animate-spin" />
+                      ) : (
+                        <KeyRound size={16} className="shrink-0" />
+                      )}
+                      {busy === 'meta-oauth-config' ? 'Saving...' : 'Save Meta app'}
+                    </button>
+                  </form>
+                ) : (
+                  !platform.metaOAuth && (
+                    <p className="mt-3 rounded-xl bg-gray-50 p-3 text-xs leading-relaxed text-gray-600 ring-1 ring-gray-100">
+                      Only the platform owner (super admin) can add these values. Log in with the super admin
+                      account to set up one-click Meta connect for everyone — or use <strong>Manual setup</strong> in
+                      the Official Meta number tab.
+                    </p>
+                  )
+                )}
+              </div>
+            )}
+
+            {waMethod === 'meta_cloud' && (
+              <div className="mt-4 rounded-lg border border-gray-200 p-3 sm:p-4">
+                <p className="mb-3 rounded-xl bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-900">
+                  Manual setup: copy three values from your Meta app. Prefer one-click sign-in?{' '}
+                  <button
+                    type="button"
+                    onClick={() => setWaMethodOverride('meta_oauth')}
+                    className="font-semibold text-emerald-700 underline"
+                  >
+                    Use Connect with Meta (OAuth)
+                  </button>
+                  .
+                </p>
                 <form onSubmit={connectMeta} className="space-y-3">
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="min-w-0">
