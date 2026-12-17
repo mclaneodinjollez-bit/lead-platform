@@ -3,17 +3,19 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRe
 
 const apiKey = String((import.meta.env as any).VITE_FIREBASE_API_KEY || 'AIzaSyA-4VZ7yqK2Gk8kya1ltFm9wBMFEPoxyBQ').trim();
 
-// The auth handler runs on OUR domain via the Vercel rewrite proxy
-// (/_/auth/* -> firebaseapp.com). That makes the auth handler first-party,
-// so Chrome's third-party cookie/storage blocking can no longer break sign-in
-// ("missing initial state" error). authDomain must therefore be the current
-// site host. One-time setup in Google Cloud Console (OAuth client for project
-// halo-halo-b40cb): add the authorized redirect URI
+// The auth handler can run on OUR domain via the Vercel rewrite proxy
+// (/__/auth/* -> firebaseapp.com), which avoids third-party-storage issues.
+// That only works after the OAuth client for project halo-halo-b40cb has
 //   https://lead-platform-one.vercel.app/__/auth/handler
-// Without it Google rejects the request with redirect_uri_mismatch.
+// registered as an authorized redirect URI in Google Cloud Console
+// (APIs & Services -> Credentials -> the Firebase Web OAuth client).
+// Until then — verified live: the proxied handler returns
+// redirect_uri_mismatch — use the Firebase default auth domain, whose
+// redirect URI is registered automatically. To switch to the first-party
+// handler later, add the URI in Cloud Console and set
+// VITE_FIREBASE_AUTH_DOMAIN=lead-platform-one.vercel.app in Vercel.
 const configuredAuthDomain = String((import.meta.env as any).VITE_FIREBASE_AUTH_DOMAIN || '').trim();
-const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
-const authDomain = configuredAuthDomain || (currentHost || 'lead-platform-one.vercel.app');
+const authDomain = configuredAuthDomain || 'halo-halo-b40cb.firebaseapp.com';
 
 // Firebase web config for project halo-halo-b40cb (from Firebase Console).
 // The web apiKey is a public app identifier, not a secret; access is
@@ -43,8 +45,8 @@ function getFirebaseAuth() {
 
 // Signs in with the Google popup and returns a Firebase ID token for the
 // backend to verify and exchange for a Halo Halo session. If the browser blocks
-// pop-ups, it falls back to a full-page redirect (which is safe now that the
-// auth handler runs on our own domain).
+// pop-ups, it falls back to a full-page redirect and the login screen picks the
+// result up on return.
 export async function signInWithGoogleFirebase(): Promise<{ idToken: string; email: string }> {
   if (!firebaseConfigured) {
     throw new Error('Firebase is not configured yet. Add VITE_FIREBASE_API_KEY in the server environment settings.');
