@@ -24,6 +24,9 @@ tenancy (RLS) ─┬─▶ agent runtime + tools ──▶ automation engine ─
 
 **Goal:** database enforces isolation even if application code forgets.
 
+> **Status 2026-12-17 — 1a code complete, not yet applied to production.**
+> `backend/src/db/rls.sql` enables RLS + one `tenant_isolation` policy on all 18 tables (dark: no `FORCE`, guarded so it aborts unless the role can bypass RLS). It runs from `npm run migrate`; `npm run migrate:status` prints the live state; `backend/tests/rls.test.ts` locks the coverage and dark-mode properties (7 tests). Not executed yet because `DATABASE_URL` is a sensitive Vercel env var that cannot be read locally. Apply by either (a) setting `DATABASE_URL` in `lead-platform/.env.local` and running `npm run migrate` in `backend/`, or (b) pasting `rls.sql` into the Neon SQL editor, then run `npm run migrate:status` and confirm "stage 1a dark RLS in place".
+
 | Increment | Change |
 |---|---|
 | 1a | Migration adds `ENABLE` + `FORCE ROW LEVEL SECURITY` and a tenant policy on every table with `tenant_id`. Ship **dark** (policy created but role still owner). |

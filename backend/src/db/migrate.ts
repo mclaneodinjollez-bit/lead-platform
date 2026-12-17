@@ -12,7 +12,15 @@ async function migrate() {
     const schemaPath = path.join(__dirname, 'schema.sql');
     const schema = fs.readFileSync(schemaPath, 'utf-8');
     await client.query(schema);
-    console.log('Migration completed successfully.');
+    console.log('Schema migration completed successfully.');
+
+    // Stage 1a: RLS dark rollout (enabled without FORCE, so the owner role
+    // keeps its bypass and nothing changes yet). Idempotent; its own
+    // transaction aborts if the current role could not bypass RLS.
+    const rlsPath = path.join(__dirname, 'rls.sql');
+    const rls = fs.readFileSync(rlsPath, 'utf-8');
+    await client.query(rls);
+    console.log('RLS policies applied (dark mode: FORCE is off).');
   } catch (err) {
     console.error('Migration failed:', err);
     process.exit(1);
