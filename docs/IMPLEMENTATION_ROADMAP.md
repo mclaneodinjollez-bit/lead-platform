@@ -1,0 +1,200 @@
+# IMPLEMENTATION ROADMAP — phased, smallest safe increments
+
+**Phase 0, Step 5.** One rule for every stage: the deployed product keeps working at the end of each increment. No big-bang branch. Each stage has a migration that is safe to run twice, an acceptance check, and a rollback.
+
+Sizing: **S** < 1 day · **M** 1–3 days · **L** 3–7 days · **XL** 1–2 weeks (one engineer).
+
+---
+
+## Sequencing principle
+
+The brief lists 12 phases. Some can wait; some block later ones. The dependency order that matters:
+
+```
+tenancy (RLS) ─┬─▶ agent runtime + tools ──▶ automation engine ──▶ marketplace
+               │           │
+               │           ├─▶ model router + cost ledger ──▶ billing
+               │           └─▶ retrieval (pgvector)
+               └─▶ always-on workers ──▶ observability
+```
+
+---
+
+## Stage 1 — Tenancy hardening (Phase 1) · **M**
+
+**Goal:** database enforces isolation even if application code forgets.
+
+| Increment | Change |
+|---|---|
+| 1a | Migration adds `ENABLE` + `FORCE ROW LEVEL SECURITY` and a tenant policy on every table with `tenant_id`. Ship **dark** (policy created but role still owner). |
+| 1b | New `db/tenant.ts`: `withTenant(tenantId, fn)` runs `BEGIN; SET LOCAL app.tenant_id = $1; … COMMIT` on a non-owner role. Migrate route by route, starting with `leads`, `conversations`, `knowledge`. |
+| 1c | Tests: for each migrated route, tenant A cannot read/update tenant B's rows by id. |
+| 1d | `super_admin` cross-tenant access moved behind an explicit admin function with audit reason (closes audit Finding 5). |
+
+**Acceptance:** RLS enabled on all tenant tables; app connects as non-owner role; tenant-isolation test suite green; existing curl smoke of every page still 200.
+**Rollback:** `ALTER TABLE … DISABLE ROW LEVEL SECURITY` (1a) — no data change.
+**Don't do:** enable RLS globally before queries go through `withTenant` (would return empty sets).
+
+---
+
+## Stage 2 — Agent core with permissions and audit (Phase 2) · **XL**
+
+**Goal:** an AI employee is a row with an allow-listed tool set, limits, channels and a complete action log.
+
+| Increment | Change |
+|---|---|
+| 2a | Migration: `agents` (extend `bot_agents` with `status`, `channel`, `limits JSONB`), `agent_tools`, `agent_runs`, `agent_actions`. Additive only. |
+| 2b | `services/agents/tool-registry.ts`: registry with `name`, `description`, `inputSchema (zod)`, `sideEffect: 'none'|'write'|'send'`, `scopes`, `execute(ctx, args)`. **Ships with zero tools enabled.** |
+| 2c | `services/agents/runtime.ts`: model call → tool calls → validate args against schema → check allow-list → check limits → execute with `tenantId` from `ctx` only → log to `agent_actions`. Hard cap on steps per run (e.g. 6) and wall time. |
+| 2d | First tools, read-only: `search_knowledge`, `get_lead`, `get_requirements`. Then write tools behind per-agent opt-in: `update_lead_field`, `schedule_followup`. |
+| 2e | Handover: `handover_requests` table + inbox filter + assign + status; auto-handover on keyword, on low confidence, or on explicit tool `request_human`. |
+| 2f | Prompt-injection controls from `SECURITY_AUDIT.md` #3 applied to every tool. |
+| 2g | AI Employee Studio UI: list of agents, per-agent config, tools toggles, limits, test bench (run a scripted conversation without sending), run log. |
+
+**Acceptance:** an agent cannot call a tool that is not on its list (test); every action appears in `agent_actions`; a handover appears in the inbox; disabling a tool takes effect on the next message.
+**AI provider key:** tools must work with any provider in the chain; if the model can't do function calling, the runtime falls back to a JSON-plan prompt or refuses action tools (never guess).
+
+---
+
+## Stage 3 — Model router + cost ledger (Phase 3) · **M/L**
+
+| Increment | Change |
+|---|---|
+| 3a | Migration: `ai_usage_events` (one row per call: tenant, agent, conversation, provider, model, tokens in/out, cost_usd, latency_ms, status, fallback_from). Keep `ai_usage_daily` as a rollup. |
+| 3b | `services/model-router.ts`: route policy per tenant/agent (quality tier, max cost per call, allow-list of providers), backed by the existing chain logic. Wrap in one function; `ai.ts` calls it. |
+| 3c | Price table (`model_prices`) maintained by super_admin; cost computed server-side. |
+| 3d | Monthly budget per tenant, hard stop with clear "budget reached" message, 80% alert. |
+| 3e | Model Centre UI: providers, health (last success/failure/latency from events), routing policy, costs this month. |
+
+**Acceptance:** each AI call produces exactly one event; a tenant at budget gets a graceful message and no provider call; fallback events are visible.
+**Decision to make first:** adopt **LiteLLM** (MIT core) as an internal router service, or keep the in-process router. Recommendation: keep the in-process router for now (it already works on serverless), adopt LiteLLM when self-hosting workers. Don't run a second router service before Stage 5.
+
+---
+
+## Stage 4 — Knowledge retrieval (Phase 4) · **L**
+
+| Increment | Change |
+|---|---|
+| 4a | `CREATE EXTENSION vector;` + `knowledge_chunks (id, tenant_id, knowledge_item_id, chunk_index, content, tokens, embedding vector(1536), embedding_model)`. |
+| 4b | Chunker (by heading/paragraph, ~500 tokens, 15% overlap) on create/update of text and extracted file content; backfill job for existing items. |
+| 4c | Embeddings provider: start with a platform key (OpenAI or Gemini), fall back to local Ollama embeddings; if none configured, retrieval falls back to today's behaviour and the UI says so. |
+| 4d | Query: embed user message → top-k within tenant (RLS + `WHERE tenant_id`) → cap by chars → inject with source titles. Return citations alongside the reply for the UI; WhatsApp reply stays clean. |
+| 4e | Remove the silent 9,000-char truncation; show "N of M items indexed" in Knowledge Centre. |
+
+**Acceptance:** a question answered from an item ranked beyond item 30 still works; no cross-tenant chunk can be retrieved (test); prompt size bounded regardless of knowledge base size.
+
+---
+
+## Stage 5 — Automation engine (Phase 5) · **XL**
+
+| Increment | Change |
+|---|---|
+| 5a | Migration: `workflows (id, tenant_id, name, status, trigger JSONB, definition JSONB, version)`, `workflow_runs`, `workflow_steps`, `workflow_deliveries`. |
+| 5b | Trigger bus: emit `event(tenantId, type, payload)` from existing code points — `lead.created`, `message.inbound`, `lead.status_changed`, `followup.due`, `manual`. |
+| 5c | Action executors, reusing existing services: `send_whatsapp`, `send_email`, `send_sms`, `update_lead`, `assign_lead`, `wait`, `condition`, `ai_classify`, `agent_handoff`, `http_request` (allow-listed hosts only). |
+| 5d | Runner on BullMQ with `workflow_runs` claim/lock (same pattern as `follow_ups.locked_until`), step-level retries, dead-letter state, replay. |
+| 5e | Re-express the current follow-up schedule as the first built-in workflow; keep the old path as fallback for one release. |
+| 5f | Automation Studio UI: list, enable/disable, simple builder (trigger → steps), run history with per-step status and errors. Templates for common flows. |
+
+**Acceptance:** a workflow triggered by `message.inbound` runs exactly once per event id (dedupe); retry is safe for send actions (idempotency key); failed run visible and replayable; follow-up regression tests unchanged.
+**Do not** embed Activepieces yet. Build the runner on the existing BullMQ + Postgres claim pattern; revisit Activepieces once the event model is proven and only if its UI is worth the extra service.
+
+---
+
+## Stage 6 — Integration marketplace (Phase 6) · **L**
+
+| Increment | Change |
+|---|---|
+| 6a | `integrations` catalogue table (key, name, category, auth type, scopes, status) + `integration_connections` (tenant, integration, encrypted credentials, status, last_checked_at, last_error). |
+| 6b | Connector interface `connect / verify / disconnect / health`. Move the hand-written WhatsApp/email/SMS handlers onto it one by one without changing UI. |
+| 6c | First new connectors, highest value first: Google Sheets (append lead), Slack (notify on qualified lead/handover), generic webhook out, Calendar (follow-up). |
+| 6d | Marketplace UI: categories, search, in-place config (extend `IntegrationSetup.tsx`), honest status badges driven by `last_checked_at`/`last_error` — never a fake green tick. |
+
+**Acceptance:** every integration shows one of `not configured / connected (verified timestamp) / error (message)`; disconnect removes credentials; health check is a real call.
+**Licence caution:** see `DEPENDENCY_AND_LICENSE_REVIEW.md` — Nango is ELv2, not permissive. Build the thin OAuth broker in-house (Google/Microsoft already implemented) rather than embedding Nango in the sold product until legal signs off.
+
+---
+
+## Stage 7 — Always-on workers (Phase 7) · **M**
+
+**Goal:** stop depending on a serverless timer for scheduled and long-running work.
+
+| Increment | Change |
+|---|---|
+| 7a | Extract a worker entry (`backend/src/worker.ts`) running BullMQ workers + a 60 s scheduler that claims due follow-ups and workflow waits. |
+| 7b | Deploy it on a small always-on host (existing VPS via `deploy/`, or Fly/Render). Same image, same env, `WORKER=1`. Vercel keeps API + SPA. |
+| 7c | Keep `/api/cron/followups` as a safety net; remove the in-process `setInterval` once the worker reports healthy. |
+| 7d | Health: worker heartbeat row (`worker_heartbeats`) shown in Command Centre. |
+
+**Acceptance:** follow-up sent by the worker with the web process idle; killing the worker mid-job re-delivers without duplicate send; Command Centre shows last heartbeat.
+**Baileys gateway** should live on the same always-on host (it already is a standalone process), not behind a laptop tunnel. Reuse `deploy/` Caddy config.
+
+---
+
+## Stage 8 — Observability (spec Phase 9, moved up) · **M**
+
+| Increment | Change |
+|---|---|
+| 8a | Structured JSON logger (request id, tenant id, route, status, duration) replacing `console.*` incrementally. |
+| 8b | OpenTelemetry traces (Apache-2.0): HTTP, DB query time, model call, tool call, workflow step. Export OTLP to a self-hosted collector. |
+| 8c | LLM traces: record prompt hash, model, tokens, cost, output for each `ai_usage_events` row. Optional self-hosted **Langfuse** (MIT core; avoid `ee/`). |
+| 8d | Command & Health Centre UI: service checks (DB, Redis, worker heartbeat, gateway, provider circuits), queue depth (BullMQ), failed jobs + replay, recent errors, per-tenant usage. |
+
+**Acceptance:** one slow AI reply is traceable end-to-end from webhook to send; a failed job appears in Command Centre within a minute; no PII in logs beyond ids.
+
+---
+
+## Stage 9 — Scale (Phase 8) · **L**
+
+| Increment | Change |
+|---|---|
+| 9a | Move `file_blobs` to object storage (Vercel Blob / S3-compatible) behind a `storage` interface; keep DB column for legacy rows, serve via signed redirect. |
+| 9b | `file_blobs` growth: add size accounting per tenant, alert. |
+| 9c | DB: connection pooling check (Neon pooler), add composite indexes where `EXPLAIN` shows scans (leads by tenant+status+created, messages by tenant+conversation+created, usage by tenant+day). |
+| 9d | Tenant-level limits: storage, uploads/day, AI calls/day, workflows runs/day. |
+| 9e | Optional: partition `messages` and `ai_usage_events` by month if large. |
+
+---
+
+## Stage 10 — Billing and metering (Phase 10) · **M**
+
+| Increment | Change |
+|---|---|
+| 10a | Plan entitlements table (limits per plan) — single source used by `requireActiveSubscription` and the new limits. |
+| 10b | Usage shown to customer: AI calls, tokens, est. cost, knowledge items, documents, active workflows. |
+| 10c | Stripe: usage-based add-ons or credit packs for platform AI; keep existing flat plans; webhook events already wired. |
+| 10d | Super-admin revenue/usage view. |
+
+---
+
+## Stage 11 — AI lab / evaluation (Phase 11) · **L**
+
+| Increment | Change |
+|---|---|
+| 11a | `eval_cases` + `eval_runs` per tenant: save real conversations as test cases, run against agent + model, score by rubric or model judge. |
+| 11b | Test bench in AI Employee Studio uses it (before publishing an agent version). |
+| 11c | Model comparison: same prompt set across byok models, show pass rate and cost. |
+| 11d | Prompt versioning with promote/rollback. |
+
+---
+
+## First 30 days (recommended order)
+
+1. **Stage 1a–1c** — RLS dark then roll out (highest risk closed).
+2. **Crypto key versioning** (`v2:` prefix) before touching any secrets.
+3. **Stage 2a–2c** — agent tables, tool registry with no tools, runtime skeleton.
+4. **Stage 3a–3c** — usage events + price table + router wrapper.
+5. **Stage 4a–4d** — pgvector retrieval replacing prompt stuffing.
+6. **Stage 7a–7c** — worker process on a VPS, retire laptop tunnel dependency for the gateway.
+
+Then the studios in the brief are mostly UI over an already-correct backend: Automation (Stage 5), Marketplace (Stage 6), Command Centre (Stage 8d), Model Centre (Stage 3e).
+
+---
+
+## Explicit non-goals for now
+
+- No rewrite, no framework swap, no ORM migration.
+- No microservices split before Stage 7.
+- No Activepieces / Nango / LangGraph adoption until the in-house tool registry, event bus and router exist and prove the need. Each adds a service to run and a licence to check.
+- No sale of the Baileys WhatsApp path.
+- No generic browser/shell tool for agents.
