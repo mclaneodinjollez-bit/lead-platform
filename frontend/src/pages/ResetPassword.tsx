@@ -31,7 +31,7 @@ export default function ResetPassword() {
     }
   };
 
-  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
 
   return (
     <AuthShell>
@@ -41,7 +41,7 @@ export default function ResetPassword() {
       </div>
 
       {error && (
-        <div role="alert" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-600">
+        <div role="alert" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
           {error}
         </div>
       )}
@@ -103,7 +103,7 @@ export default function ResetPassword() {
       )}
 
       <p className="mt-6 text-center text-sm text-gray-500">
-        <Link to="/forgot-password" className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 hover:underline">
+        <Link to="/forgot-password" className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:underline">
           <ArrowLeft size={14} /> Request a new reset link
         </Link>
       </p>

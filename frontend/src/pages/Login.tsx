@@ -37,7 +37,7 @@ export default function Login() {
     }
   };
 
-  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
 
   return (
     <AuthShell>
@@ -54,14 +54,14 @@ export default function Login() {
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-600">
+        <div role="alert" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
           {error}
         </div>
       )}
 
       <GoogleButton mode="login" onError={(m) => setError(m)} onSuccess={() => navigate('/')} />
 
-      <div className="my-5 flex items-center gap-3 text-xs text-gray-400">
+      <div className="my-5 flex items-center gap-3 text-xs text-gray-500">
         <span className="h-px flex-1 bg-gray-200" />
         or continue with email
         <span className="h-px flex-1 bg-gray-200" />
@@ -71,7 +71,7 @@ export default function Login() {
         <div>
           <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-gray-700">Email</label>
           <div className="relative">
-            <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
             <input
               id="login-email"
               type="email"
@@ -87,12 +87,12 @@ export default function Login() {
         <div>
           <div className="mb-1 flex items-center justify-between">
             <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">Password</label>
-            <Link to="/forgot-password" className="text-xs font-semibold text-emerald-600 hover:underline">
+            <Link to="/forgot-password" className="text-xs font-semibold text-emerald-700 hover:underline">
               Forgot password?
             </Link>
           </div>
           <div className="relative">
-            <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
             <input
               id="login-password"
               type="password"
@@ -134,13 +134,13 @@ export default function Login() {
         {needsSetup ? (
           <>
             Setting up Halo Halo for the first time?{' '}
-            <Link to="/register" className="font-semibold text-emerald-600 hover:underline">Create the owner account</Link>
+            <Link to="/register" className="font-semibold text-emerald-700 hover:underline">Create the owner account</Link>
           </>
         ) : (
           <>
             New to Halo Halo?{' '}
-            <Link to="/register" className="font-semibold text-emerald-600 hover:underline">Create your workspace</Link>
-            <span className="mt-1 block text-xs text-gray-400">Team members only need the invitation from your admin.</span>
+            <Link to="/register" className="font-semibold text-emerald-700 hover:underline">Create your workspace</Link>
+            <span className="mt-1 block text-xs text-gray-500">Team members only need the invitation from your admin.</span>
           </>
         )}
       </p>

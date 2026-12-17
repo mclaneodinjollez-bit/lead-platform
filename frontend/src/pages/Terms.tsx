@@ -60,10 +60,10 @@ export default function Terms() {
           <Link to="/" className="flex items-center gap-2.5">
             <BotLogo size={36} />
             <span className="halo-display text-lg font-extrabold tracking-tight text-gray-900">
-              Halo <span className="text-emerald-500">Halo</span>
+              Halo <span className="text-emerald-700">Halo</span>
             </span>
           </Link>
-          <Link to="/login" className="ml-auto text-sm font-semibold text-emerald-600 hover:underline">Sign in</Link>
+          <Link to="/login" className="ml-auto text-sm font-semibold text-emerald-700 hover:underline">Sign in</Link>
         </div>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
@@ -81,16 +81,16 @@ export default function Terms() {
             ))}
           </section>
         ))}
-        <p className="mt-10 border-t border-emerald-100 pt-5 text-xs text-gray-400">
-          See also our <Link to="/privacy" className="font-semibold text-emerald-600 hover:underline">Privacy Policy</Link>.
+        <p className="mt-10 border-t border-emerald-100 pt-5 text-xs text-gray-500">
+          See also our <Link to="/privacy" className="font-semibold text-emerald-700 hover:underline">Privacy Policy</Link>.
         </p>
       </main>
       <footer className="border-t border-emerald-100 bg-white">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-gray-500 sm:px-6">
           <span>© 2026 Halo Halo</span>
           <span className="flex gap-4">
-            <Link to="/privacy" className="hover:text-emerald-600">Privacy</Link>
-            <Link to="/register" className="font-semibold text-emerald-600 hover:underline">Start free</Link>
+            <Link to="/privacy" className="hover:text-emerald-700">Privacy</Link>
+            <Link to="/register" className="font-semibold text-emerald-700 hover:underline">Start free</Link>
           </span>
         </div>
       </footer>

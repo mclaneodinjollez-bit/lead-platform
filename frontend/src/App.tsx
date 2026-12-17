@@ -1,46 +1,57 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
-import AcceptInvite from './pages/AcceptInvite';
-import Dashboard from './pages/Dashboard';
-import Leads from './pages/Leads';
-import LeadDetail from './pages/LeadDetail';
-import Conversations from './pages/Conversations';
-import ConversationDetail from './pages/ConversationDetail';
-import Requirements from './pages/Requirements';
-import Settings from './pages/Settings';
-import Documents from './pages/Documents';
-import FollowUps from './pages/FollowUps';
-import Team from './pages/Team';
-import Assistant from './pages/Assistant';
-import Knowledge from './pages/Knowledge';
-import Subscription from './pages/Subscription';
-import Landing from './pages/Landing';
-import Privacy from './pages/Privacy';
-import Terms from './pages/Terms';
-import NotFound from './pages/NotFound';
-import AuditLogs from './pages/AuditLogs';
-import AIEmployees from './pages/AIEmployees';
-import Automations from './pages/Automations';
-import ModelCentre from './pages/ModelCentre';
-import Marketplace from './pages/Marketplace';
-import AILab from './pages/AILab';
-import HealthCentre from './pages/HealthCentre';
 import Layout from './components/Layout';
+
+// Route-level code splitting: the public landing page only downloads the
+// landing chunk, and each studio loads on first visit.
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const AcceptInvite = lazy(() => import('./pages/AcceptInvite'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Leads = lazy(() => import('./pages/Leads'));
+const LeadDetail = lazy(() => import('./pages/LeadDetail'));
+const Conversations = lazy(() => import('./pages/Conversations'));
+const ConversationDetail = lazy(() => import('./pages/ConversationDetail'));
+const Requirements = lazy(() => import('./pages/Requirements'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Documents = lazy(() => import('./pages/Documents'));
+const FollowUps = lazy(() => import('./pages/FollowUps'));
+const Team = lazy(() => import('./pages/Team'));
+const Assistant = lazy(() => import('./pages/Assistant'));
+const Knowledge = lazy(() => import('./pages/Knowledge'));
+const Subscription = lazy(() => import('./pages/Subscription'));
+const Landing = lazy(() => import('./pages/Landing'));
+const Privacy = lazy(() => import('./pages/Privacy'));
+const Terms = lazy(() => import('./pages/Terms'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const AuditLogs = lazy(() => import('./pages/AuditLogs'));
+const AIEmployees = lazy(() => import('./pages/AIEmployees'));
+const Automations = lazy(() => import('./pages/Automations'));
+const ModelCentre = lazy(() => import('./pages/ModelCentre'));
+const Marketplace = lazy(() => import('./pages/Marketplace'));
+const AILab = lazy(() => import('./pages/AILab'));
+const HealthCentre = lazy(() => import('./pages/HealthCentre'));
+
+function PageLoader({ fullscreen = false }: { fullscreen?: boolean }) {
+  return (
+    <div
+      className={
+        fullscreen
+          ? 'flex min-h-dvh items-center justify-center bg-background px-4 text-sm text-muted-foreground'
+          : 'flex min-h-[40vh] items-center justify-center px-4 text-sm text-muted-foreground'
+      }
+    >
+      Loading...
+    </div>
+  );
+}
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-background px-4 text-sm text-muted-foreground">
-        Loading...
-      </div>
-    );
-  }
+  if (loading) return <PageLoader fullscreen />;
   if (!user) {
     // Logged-out visitors landing on "/" see the public home page.
     if (window.location.pathname === '/') return <Landing />;
@@ -91,7 +102,9 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AppRoutes />
+        <Suspense fallback={<PageLoader fullscreen />}>
+          <AppRoutes />
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

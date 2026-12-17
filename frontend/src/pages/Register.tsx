@@ -38,7 +38,7 @@ export default function Register() {
 
   const update = (key: string, value: string) => setForm(prev => ({ ...prev, [key]: value }));
 
-  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
+  const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
   const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
   return (
@@ -55,14 +55,14 @@ export default function Register() {
       </div>
 
       {error && (
-        <div role="alert" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-600">
+        <div role="alert" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
           {error}
         </div>
       )}
 
       <GoogleButton mode="register" onError={(m) => setError(m)} onSuccess={() => navigate('/')} />
 
-      <div className="my-5 flex items-center gap-3 text-xs text-gray-400">
+      <div className="my-5 flex items-center gap-3 text-xs text-gray-500">
         <span className="h-px flex-1 bg-gray-200" />
         or sign up with email
         <span className="h-px flex-1 bg-gray-200" />
@@ -148,7 +148,7 @@ export default function Register() {
         <ul className="mt-5 space-y-1.5 text-xs text-gray-500">
           {['14-day free trial — no credit card required', 'Cancel anytime from Subscription'].map((line) => (
             <li key={line} className="flex items-center justify-center gap-1.5 lg:justify-start">
-              <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+              <CheckCircle2 size={14} className="shrink-0 text-emerald-700" />
               {line}
             </li>
           ))}
@@ -157,11 +157,11 @@ export default function Register() {
 
       <p className="mt-4 text-center text-sm text-gray-500">
         Joining an existing team?{' '}
-        <Link to="/accept-invite" className="font-semibold text-emerald-600 hover:underline">Accept an invitation</Link>
+        <Link to="/accept-invite" className="font-semibold text-emerald-700 hover:underline">Accept an invitation</Link>
       </p>
 
       <p className="mt-6 text-center text-sm text-gray-500">
-        Already have an account? <Link to="/login" className="font-semibold text-emerald-600 hover:underline">Sign In</Link>
+        Already have an account? <Link to="/login" className="font-semibold text-emerald-700 hover:underline">Sign In</Link>
       </p>
     </AuthShell>
   );

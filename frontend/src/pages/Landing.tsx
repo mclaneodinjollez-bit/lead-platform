@@ -64,13 +64,13 @@ export default function Landing() {
           <Link to="/" className="flex items-center gap-2.5">
             <BotLogo size={38} />
             <span className="halo-display text-lg font-extrabold tracking-tight">
-              Halo <span className="text-emerald-500">Halo</span>
+              Halo <span className="text-emerald-700">Halo</span>
             </span>
           </Link>
           <nav className="ml-6 hidden items-center gap-5 text-sm font-medium text-gray-600 md:flex">
-            <a href="#features" className="hover:text-emerald-600">Features</a>
-            <a href="#how" className="hover:text-emerald-600">How it works</a>
-            <a href="#pricing" className="hover:text-emerald-600">Pricing</a>
+            <a href="#features" className="hover:text-emerald-700">Features</a>
+            <a href="#how" className="hover:text-emerald-700">How it works</a>
+            <a href="#pricing" className="hover:text-emerald-700">Pricing</a>
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <Link to="/login" className="rounded-full px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-emerald-50 hover:text-emerald-700">
@@ -86,6 +86,7 @@ export default function Landing() {
         </div>
       </header>
 
+      <main>
       {/* Hero */}
       <section
         className="relative overflow-hidden"
@@ -96,7 +97,7 @@ export default function Landing() {
       >
         <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-2 lg:pb-24">
           <div className="min-w-0">
-            <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-emerald-600 shadow-sm">
+            <p className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-emerald-700 shadow-sm">
               <Sparkles size={13} /> AI assistant for WhatsApp · Email · SMS
             </p>
             <h1 className="halo-display mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-gray-950 sm:text-5xl">
@@ -122,15 +123,15 @@ export default function Landing() {
             </div>
             <div className="mt-7 flex flex-wrap items-center gap-2.5 text-xs font-semibold text-gray-500">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
-                <WhatsAppIcon size={15} className="text-emerald-600" /> WhatsApp
+                <WhatsAppIcon size={15} className="text-emerald-700" /> WhatsApp
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
-                <GmailIcon size={15} className="text-emerald-600" /> Gmail & Outlook
+                <GmailIcon size={15} className="text-emerald-700" /> Gmail & Outlook
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
-                <MessageSquare size={15} className="text-emerald-500" /> SMS
+                <MessageSquare size={15} className="text-emerald-700" /> SMS
               </span>
-              <span className="text-gray-400">14-day trial · No credit card · Cancel anytime</span>
+              <span className="text-gray-500">14-day trial · No credit card · Cancel anytime</span>
             </div>
           </div>
 
@@ -145,7 +146,7 @@ export default function Landing() {
                 <BotLogo size={40} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-gray-900">Halo — your assistant</p>
-                  <p className="flex items-center gap-1.5 text-xs text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Online · replies instantly</p>
+                  <p className="flex items-center gap-1.5 text-xs text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Online · replies instantly</p>
                 </div>
               </div>
               <div className="space-y-2.5 text-sm">
@@ -218,7 +219,7 @@ export default function Landing() {
                 </p>
                 <ul className="mt-4 flex-1 space-y-2 border-t border-gray-100 pt-4 text-sm text-gray-600">
                   {plan.features.map((f) => (
-                    <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-500" /> {f}</li>
+                    <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-700" /> {f}</li>
                   ))}
                 </ul>
                 <Link
@@ -255,6 +256,7 @@ export default function Landing() {
           </Link>
         </div>
       </section>
+      </main>
 
       <footer className="border-t border-gray-100">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 py-8 text-center sm:flex-row sm:justify-between sm:px-6 sm:text-left">
@@ -262,14 +264,14 @@ export default function Landing() {
             <BotLogo size={32} />
             <div>
               <p className="halo-display text-sm font-extrabold text-gray-900">Halo Halo</p>
-              <p className="text-xs text-gray-400">Every hello, handled beautifully.</p>
+              <p className="text-xs text-gray-500">Every hello, handled beautifully.</p>
             </div>
           </div>
           <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-gray-500">
-            <Link to="/privacy" className="hover:text-emerald-600">Privacy Policy</Link>
-            <Link to="/terms" className="hover:text-emerald-600">Terms of Service</Link>
-            <Link to="/login" className="hover:text-emerald-600">Sign in</Link>
-            <Link to="/register" className="font-semibold text-emerald-600 hover:underline">Start free</Link>
+            <Link to="/privacy" className="hover:text-emerald-700">Privacy Policy</Link>
+            <Link to="/terms" className="hover:text-emerald-700">Terms of Service</Link>
+            <Link to="/login" className="hover:text-emerald-700">Sign in</Link>
+            <Link to="/register" className="font-semibold text-emerald-700 hover:underline">Start free</Link>
           </nav>
         </div>
       </footer>
