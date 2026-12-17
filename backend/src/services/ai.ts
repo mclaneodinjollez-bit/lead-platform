@@ -9,6 +9,9 @@ import {
   PROVIDER_ALT_MODELS,
   type PlatformAiEnv,
 } from '../config/ai-providers';
+import { applyRoutingPolicy, checkBudget, recordUsageEvent } from './model-router';
+import { retrieveKnowledge } from './knowledge-retrieval';
+import { checkAiQuota } from './entitlements';
 
 const DEFAULT_SYSTEM_PROMPT = `You are a friendly, professional sales assistant chatting on WhatsApp.
 Help prospects learn about our products and services, answer their questions using the business information and conversation history provided, and guide them to the next step.
@@ -102,22 +105,43 @@ async function buildLeadContext(opts: AIResponseOptions): Promise<{ context: str
           .join(', ')
       : '';
 
-  // Cap total knowledge size so a large knowledge base cannot blow the prompt.
+  // Retrieval first (Stage 4): only the most relevant chunks enter the prompt.
+  // If indexing/embeddings are unavailable, retrieveKnowledge falls back to
+  // lexical ranking, and if it returns nothing we keep the legacy list below.
   let knowledgeBlock = '';
-  let usedChars = 0;
-  const knowledgeLines: string[] = [];
-  for (const item of parts.knowledge as any[]) {
-    const fileNote =
-      item.kind === 'file'
-        ? ` (file: ${String(item.file_name || 'uploaded file')}, type: ${String(item.mime_type || 'file')})`
-        : '';
-    const line = `- ${item.category ? `[${item.category}] ` : ''}${item.title}${fileNote}: ${String(item.content || '').slice(0, 2000)}`;
-    if (usedChars + line.length > 9000) break;
-    usedChars += line.length;
-    knowledgeLines.push(line);
+  let retrieved: { title: string; content: string }[] = [];
+  try {
+    const hits = await retrieveKnowledge(tenantId, opts.userMessage || '', {
+      topK: 5,
+      maxChars: 6000,
+      settings,
+    });
+    retrieved = hits.map((h) => ({ title: h.title, content: h.content.slice(0, 2000) }));
+  } catch {
+    retrieved = [];
   }
-  if (knowledgeLines.length > 0) {
-    knowledgeBlock = `Approved business knowledge (use these facts; do not contradict them):\n${knowledgeLines.join('\n')}`;
+
+  if (retrieved.length > 0) {
+    knowledgeBlock = `Approved business knowledge (most relevant excerpts; use these facts and do not contradict them):\n${retrieved
+      .map((r) => `- [${r.title}] ${r.content}`)
+      .join('\n')}`;
+  } else {
+    // Legacy fallback: cap total knowledge size so a large knowledge base cannot blow the prompt.
+    let usedChars = 0;
+    const knowledgeLines: string[] = [];
+    for (const item of parts.knowledge as any[]) {
+      const fileNote =
+        item.kind === 'file'
+          ? ` (file: ${String(item.file_name || 'uploaded file')}, type: ${String(item.mime_type || 'file')})`
+          : '';
+      const line = `- ${item.category ? `[${item.category}] ` : ''}${item.title}${fileNote}: ${String(item.content || '').slice(0, 2000)}`;
+      if (usedChars + line.length > 9000) break;
+      usedChars += line.length;
+      knowledgeLines.push(line);
+    }
+    if (knowledgeLines.length > 0) {
+      knowledgeBlock = `Approved business knowledge (use these facts; do not contradict them):\n${knowledgeLines.join('\n')}`;
+    }
   }
 
   const businessHours = settings?.business_hours
@@ -406,7 +430,22 @@ export async function getAiUsageToday(tenantId: string): Promise<{ requests: num
 // business/requirement information are included so replies keep context.
 export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   const { settings } = opts;
-  let chain = aiProviderChain(settings);
+  const fallback = fallbackReply(opts.userMessage);
+
+  // Stage 3 budget guard: a hard-stopped workspace makes no provider call.
+  const budget = await checkBudget(opts.tenantId).catch(() => ({ allowed: true }));
+  if (!budget.allowed) {
+    return fallback;
+  }
+
+  // Stage 10 plan quota guard (monthly AI calls, cached briefly).
+  const quotaOk = await checkAiQuota(opts.tenantId).catch(() => true);
+  if (!quotaOk) {
+    return fallback;
+  }
+
+  // Apply the tenant routing policy to the provider chain (filter/re-order only).
+  let chain = applyRoutingPolicy(aiProviderChain(settings), settings?.ai_routing_policy);
 
   // Platform-funded calls are capped per workspace per day so one tenant
   // cannot burn the shared free quota for everyone. Tenant-owned providers
@@ -420,10 +459,8 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   }
 
   if (chain.length === 0) {
-    return fallbackReply(opts.userMessage);
+    return fallback;
   }
-
-  const fallback = fallbackReply(opts.userMessage);
 
   let context: string;
   let history: { role: 'user' | 'assistant'; content: string }[];
@@ -472,6 +509,17 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
           recordAiSuccess(candidate);
           const cleaned = cleanAssistantReply(answer);
           void recordAiUsage(opts.tenantId, promptEstimate, estimateTokens(cleaned));
+          void recordUsageEvent({
+            tenantId: opts.tenantId,
+            conversationId: opts.conversationId || null,
+            provider: candidate.provider,
+            model: candidate.model,
+            tokensIn: promptEstimate,
+            tokensOut: estimateTokens(cleaned),
+            latencyMs: Date.now() - startedAt,
+            status: 'success',
+            fallbackFrom: candidate !== attempts[0] ? `${attempts[0].provider}/${attempts[0].model}` : null,
+          });
           return cleaned;
         }
         lastError = new Error('Dify returned an empty answer');
@@ -499,11 +547,20 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
         recordAiSuccess(candidate);
         const cleaned = cleanAssistantReply(content);
         const usage: any = (result as any).usage || {};
-        void recordAiUsage(
-          opts.tenantId,
-          Number(usage.prompt_tokens || promptEstimate),
-          Number(usage.completion_tokens || estimateTokens(cleaned))
-        );
+        const tokensIn = Number(usage.prompt_tokens || promptEstimate);
+        const tokensOut = Number(usage.completion_tokens || estimateTokens(cleaned));
+        void recordAiUsage(opts.tenantId, tokensIn, tokensOut);
+        void recordUsageEvent({
+          tenantId: opts.tenantId,
+          conversationId: opts.conversationId || null,
+          provider: candidate.provider,
+          model: candidate.model,
+          tokensIn,
+          tokensOut,
+          latencyMs: Date.now() - startedAt,
+          status: 'success',
+          fallbackFrom: candidate !== attempts[0] ? `${attempts[0].provider}/${attempts[0].model}` : null,
+        });
         if (candidate !== attempts[0]) {
           console.log(`AI fallback answered via ${candidate.provider}/${candidate.model}`);
         }
@@ -514,6 +571,17 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
     } catch (err: any) {
       lastError = err;
       recordAiFailure(candidate);
+      void recordUsageEvent({
+        tenantId: opts.tenantId,
+        conversationId: opts.conversationId || null,
+        provider: candidate.provider,
+        model: candidate.model,
+        tokensIn: 0,
+        tokensOut: 0,
+        latencyMs: Date.now() - startedAt,
+        status: 'failed',
+        fallbackFrom: candidate !== attempts[0] ? `${attempts[0].provider}/${attempts[0].model}` : null,
+      });
       console.error(
         `AI attempt failed (${candidate.provider}/${candidate.model}):`,
         err?.response?.data?.message || err?.message || err

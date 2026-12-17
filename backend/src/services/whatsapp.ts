@@ -21,6 +21,10 @@ import {
 } from '../utils/bot-config';
 import { normalizePhone } from '../utils/phone';
 import type { WhatsAppMessage } from './whatsapp-client';
+import { createHandover } from './agents/tools';
+import { runAgent } from './agents/runtime';
+import { emitEvent } from './automation';
+import { logEvent } from './observability';
 
 // Keep the old import path working for routes/services that expect these helpers here.
 export { WhatsAppService, getWhatsAppService, extractMessageId, META_GRAPH_VERSION, toMetaNumber } from './whatsapp-client';
@@ -442,6 +446,12 @@ async function processOneMessage(tenantId: string, msg: any): Promise<void> {
        VALUES ($1, $2, 'lead_created', 'New lead from WhatsApp')`,
       [tenantId, lead.id]
     );
+    void emitEvent(tenantId, 'lead.created', lead.id, {
+      leadId: lead.id,
+      status: 'new',
+      source: 'whatsapp',
+      name: lead.full_name || null,
+    });
   } else {
     lead = leadRes.rows[0];
     await pool.query(
@@ -468,10 +478,10 @@ async function processOneMessage(tenantId: string, msg: any): Promise<void> {
   }
 
   // Save inbound message
-  await pool.query(
+  const insertedMsg = await pool.query(
     `INSERT INTO messages
        (tenant_id, conversation_id, lead_id, direction, message_type, content, media_filename, media_mime_type, whatsapp_message_id, sent_by)
-     VALUES ($1, $2, $3, 'inbound', $4, $5, $6, $7, $8, 'system')`,
+     VALUES ($1, $2, $3, 'inbound', $4, $5, $6, $7, $8, 'system') RETURNING id`,
     [
       tenantId,
       conv.id,
@@ -483,6 +493,13 @@ async function processOneMessage(tenantId: string, msg: any): Promise<void> {
       inbound.messageId,
     ]
   );
+  void emitEvent(tenantId, 'message.inbound', String(insertedMsg.rows[0]?.id || inbound.messageId || Date.now()), {
+    leadId: lead.id,
+    conversationId: conv.id,
+    message: String(inbound.text || '').slice(0, 4000),
+    messageType: inbound.messageType,
+    phone: lead.phone,
+  });
 
   await pool.query(
     'UPDATE conversations SET last_message_at = NOW(), unread_count = unread_count + 1 WHERE id = $1',
@@ -820,13 +837,58 @@ async function processLeadMessage(
   }
 
   const qualifyAndSend = async (message: string) => {
-    await pool.query(
+    const updated = await pool.query(
       "UPDATE leads SET status = 'qualified', last_activity_at = NOW() WHERE id = $1 AND tenant_id = $2 AND status IN ('new', 'contacted', 'info_collected')",
       [lead.id, tenantId]
     );
     lead.status = 'qualified';
+    if (updated.rowCount) {
+      void emitEvent(tenantId, 'lead.status_changed', `${lead.id}:${Date.now()}`, {
+        leadId: lead.id,
+        status: 'qualified',
+      });
+    }
     await sendBotReply(tenantId, service, lead, conv, message);
     await autoSendRequirements(tenantId, service, lead, conv, settings);
+  };
+
+  // Route replies through the active agent's tool-enabled runtime when the
+  // workspace has explicitly enabled tools for it; otherwise keep the proven
+  // conversational AI path (default-deny: no enabled tools = no runtime).
+  const answerWithAssistant = async (userMessage: string, extraInstruction?: string): Promise<string> => {
+    try {
+      const agentRes = await pool.query(
+        `SELECT a.id FROM bot_agents a
+         WHERE a.tenant_id = $1 AND a.is_active = true
+           AND EXISTS (SELECT 1 FROM agent_tools t WHERE t.tenant_id = $1 AND t.agent_id = a.id AND t.enabled = true)
+         LIMIT 1`,
+        [tenantId]
+      );
+      if (agentRes.rows.length > 0 && process.env.AGENT_TOOLS_ENABLED !== 'false') {
+        const result = await runAgent({
+          tenantId,
+          agentId: agentRes.rows[0].id,
+          message: userMessage,
+          leadId: lead.id,
+          conversationId: conv.id,
+          trigger: 'whatsapp',
+          extraInstruction,
+        });
+        if (result.status === 'completed' && result.reply.trim()) return result.reply;
+      }
+    } catch (err: any) {
+      logEvent('warn', 'agents', 'Agent runtime failed; falling back to conversational AI', {
+        error: String(err?.message || err).slice(0, 300),
+      }, tenantId);
+    }
+    return getAIResponse({
+      tenantId,
+      lead,
+      conversationId: conv.id,
+      userMessage,
+      settings,
+      extraInstruction,
+    });
   };
 
   const ackAndAskNext = async (savedDefs: CollectFieldDef[]) => {
@@ -859,7 +921,20 @@ async function processLeadMessage(
     await sendBotReply(tenantId, service, lead, conv, `${prefix}\n\n${fieldPromptFor(next)}`);
   };
 
-  const handOffToHuman = async (message: string) => {
+  const handOffToHuman = async (message: string, reason = 'Lead asked for a human team member') => {
+    try {
+      await createHandover({
+        tenantId,
+        leadId: lead.id,
+        conversationId: conv.id,
+        reason,
+        requestedBy: 'agent',
+      });
+    } catch (err: any) {
+      logEvent('warn', 'handover', 'Could not record handover request', {
+        error: String(err?.message || err).slice(0, 300),
+      }, tenantId);
+    }
     await pool.query("UPDATE conversations SET status = 'human', updated_at = NOW() WHERE id = $1 AND tenant_id = $2", [
       conv.id,
       tenantId,
@@ -922,7 +997,10 @@ async function processLeadMessage(
         });
       }
       if (rule.action === 'handoff') {
-        await handOffToHuman(response || 'Thanks for letting me know. I have passed this to a team member who will take over from here.');
+        await handOffToHuman(
+          response || 'Thanks for letting me know. I have passed this to a team member who will take over from here.',
+          `Automation rule matched keyword "${rule.keyword}"`
+        );
         return;
       }
       if (rule.action === 'requirements') {
@@ -939,7 +1017,10 @@ async function processLeadMessage(
 
     const handoffKeywords = normalizeHandoffKeywords(settings?.bot_handoff_keywords);
     if (handoffKeywords.some((k) => textLower.includes(k))) {
-      await handOffToHuman('Thanks for letting me know. I have passed this to a team member who will take over from here.');
+      await handOffToHuman(
+        'Thanks for letting me know. I have passed this to a team member who will take over from here.',
+        'Lead message matched a handover keyword'
+      );
       return;
     }
   }
@@ -1017,14 +1098,10 @@ async function processLeadMessage(
     if (looksLikeQuestion(text)) {
       if (aiReady) {
         const label = nextDef.label.toLowerCase();
-        const answer = await getAIResponse({
-          tenantId,
-          lead,
-          conversationId: conv.id,
-          userMessage: text,
-          settings,
-          extraInstruction: `The lead is still in onboarding and has not yet provided their ${label}. First briefly answer their question using the business information. Then gently ask them for their ${label} again. Do not save or assume their ${label}. Do not invent details.`,
-        });
+        const answer = await answerWithAssistant(
+          text,
+          `The lead is still in onboarding and has not yet provided their ${label}. First briefly answer their question using the business information. Then gently ask them for their ${label} again. Do not save or assume their ${label}. Do not invent details.`
+        );
         await sendAiReply(answer);
       } else {
         await sendBotReply(
@@ -1070,13 +1147,7 @@ async function processLeadMessage(
   }
 
   const userMessage = text || '[The lead sent an attachment or media message.]';
-  const answer = await getAIResponse({
-    tenantId,
-    lead,
-    conversationId: conv.id,
-    userMessage,
-    settings,
-  });
+  const answer = await answerWithAssistant(userMessage);
   if (aiReady) {
     await sendAiReply(answer);
   } else {

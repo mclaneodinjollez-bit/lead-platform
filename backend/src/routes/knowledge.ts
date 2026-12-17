@@ -9,6 +9,7 @@ import { uploadError } from '../utils/files';
 import { signFilePath } from '../utils/file-links';
 import { getTenantSettings } from '../services/tenant-settings';
 import { understandMedia, type MediaKind } from '../services/media-understanding';
+import { indexAllKnowledge, indexingStatus, indexKnowledgeItem } from '../services/knowledge-retrieval';
 
 const router = Router();
 router.use(authenticate);
@@ -60,6 +61,8 @@ router.post('/', requireRole('admin', 'sales_manager'), requireActiveSubscriptio
       [tenantId, d.title, d.category || null, d.content, d.is_active !== false, d.sort_order ?? 0]
     );
     await auditLog({ tenantId, userId: req.user!.id, action: 'knowledge.created', entityType: 'knowledge_item', entityId: result.rows[0].id });
+    const settings = (await getTenantSettings(tenantId).catch(() => ({}))) || {};
+    await indexKnowledgeItem(tenantId, result.rows[0], settings).catch(() => {});
     res.status(201).json(result.rows[0]);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -126,6 +129,7 @@ router.post('/upload', requireRole('admin', 'sales_manager'), requireActiveSubsc
       entityId: result.rows[0].id,
       details: { file_name: req.file.originalname, mime_type: req.file.mimetype },
     });
+    await indexKnowledgeItem(tenantId, result.rows[0], { ai_provider: '', ai_api_key: '' }).catch(() => {});
     res.status(201).json(withDownloadUrl(result.rows[0]));
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -147,6 +151,8 @@ router.put('/:id', requireRole('admin', 'sales_manager'), requireActiveSubscript
       [d.title, d.category || null, d.content, d.is_active !== false, d.sort_order ?? 0, id, tenantId]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Knowledge item not found' });
+    const settings = (await getTenantSettings(tenantId).catch(() => ({}))) || {};
+    await indexKnowledgeItem(tenantId, result.rows[0], settings).catch(() => {});
     await auditLog({ tenantId, userId: req.user!.id, action: 'knowledge.updated', entityType: 'knowledge_item', entityId: id });
     res.json(result.rows[0]);
   } catch (err: any) {
@@ -166,8 +172,31 @@ router.delete('/:id', requireRole('admin', 'sales_manager'), async (req: AuthReq
     if (fileId) {
       await pool.query('DELETE FROM file_blobs WHERE id = $1 AND tenant_id = $2', [fileId, tenantId]).catch(() => {});
     }
+    await pool.query('DELETE FROM knowledge_chunks WHERE tenant_id = $1 AND knowledge_item_id = $2', [tenantId, id]).catch(() => {});
     await auditLog({ tenantId, userId: req.user!.id, action: 'knowledge.deleted', entityType: 'knowledge_item', entityId: id });
     res.json({ message: 'Knowledge item deleted' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Stage 4: chunk/embedding index status and manual rebuild.
+router.get('/index/status', async (req: AuthRequest, res) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    res.json(await indexingStatus(tenantId));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/reindex', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const settings = (await getTenantSettings(tenantId).catch(() => ({}))) || {};
+    const summary = await indexAllKnowledge(tenantId, settings);
+    await auditLog({ tenantId, userId: req.user!.id, action: 'knowledge.reindexed', entityType: 'knowledge_item', details: summary });
+    res.json({ ok: true, ...summary, status: await indexingStatus(tenantId) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

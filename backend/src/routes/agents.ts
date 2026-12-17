@@ -5,6 +5,8 @@ import pool from '../db/connection';
 import auditLog from '../utils/audit';
 import { isUuid, parseBody } from '../utils/validation';
 import { getTenantSettings } from '../services/tenant-settings';
+import { runAgent } from '../services/agents/runtime';
+import { createHandover, getAgentTools, toolCatalogue } from '../services/agents/tools';
 import {
   AGENT_ROLE_PRESETS,
   agentRoleById,
@@ -220,6 +222,210 @@ router.delete('/:id', requireRole('admin'), async (req: AuthRequest, res) => {
     await pool.query('DELETE FROM bot_agents WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
     await auditLog({ tenantId, userId: req.user!.id, action: 'agent.deleted', entityType: 'bot_agent', entityId: id });
     res.json({ message: 'Agent deleted' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------- Stage 2: agent tool allow-list, test bench, runs, handovers ----------
+
+// Catalogue of every tool the runtime knows about (default-deny: enabled=false).
+router.get('/tools/catalogue', async (_req: AuthRequest, res) => {
+  res.json({ tools: toolCatalogue() });
+});
+
+// Tools for one agent with their enabled flag.
+router.get('/:id/tools', async (req: AuthRequest, res) => {
+  const id = String(req.params.id);
+  if (!isUuid(id)) return res.status(404).json({ error: 'Agent not found' });
+  try {
+    const tenantId = (req as any).tenantId;
+    const found = await pool.query('SELECT id FROM bot_agents WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Agent not found' });
+    res.json({ tools: await getAgentTools(tenantId, id) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+const toolsSchema = z.object({
+  tools: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(80),
+        enabled: z.boolean(),
+        config: z.record(z.any()).optional(),
+      })
+    )
+    .max(40),
+});
+
+router.put('/:id/tools', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+  const id = String(req.params.id);
+  if (!isUuid(id)) return res.status(404).json({ error: 'Agent not found' });
+  const parsed = parseBody(toolsSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  try {
+    const tenantId = (req as any).tenantId;
+    const found = await pool.query('SELECT id FROM bot_agents WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Agent not found' });
+    const known = new Set(toolCatalogue().map((t) => t.name));
+    for (const tool of parsed.data.tools) {
+      if (!known.has(tool.name)) {
+        return res.status(400).json({ error: `Unknown tool: ${tool.name}. Tools must come from the catalogue.` });
+      }
+      await pool.query(
+        `INSERT INTO agent_tools (tenant_id, agent_id, tool_name, enabled, config, updated_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())
+         ON CONFLICT (agent_id, tool_name) DO UPDATE SET
+           enabled = EXCLUDED.enabled, config = EXCLUDED.config, updated_at = NOW()`,
+        [tenantId, id, tool.name, tool.enabled, JSON.stringify(tool.config || {})]
+      );
+    }
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'agent.tools_updated',
+      entityType: 'bot_agent',
+      entityId: id,
+      details: { enabled: parsed.data.tools.filter((t) => t.enabled).map((t) => t.name) },
+    });
+    res.json({ tools: await getAgentTools(tenantId, id) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Test bench: run the agent against one message (still logs a run and every
+// tool action so a test is always auditable).
+const testSchema = z.object({
+  message: z.string().trim().min(1, 'Message is required').max(4000),
+  leadId: z.string().uuid().nullable().optional(),
+});
+
+router.post('/:id/test', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+  const id = String(req.params.id);
+  if (!isUuid(id)) return res.status(404).json({ error: 'Agent not found' });
+  const parsed = parseBody(testSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  try {
+    const tenantId = (req as any).tenantId;
+    const found = await pool.query('SELECT id FROM bot_agents WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Agent not found' });
+    let leadId: string | null = null;
+    if (parsed.data.leadId) {
+      const lead = await pool.query('SELECT id FROM leads WHERE id = $1 AND tenant_id = $2', [parsed.data.leadId, tenantId]);
+      if (lead.rows.length === 0) return res.status(404).json({ error: 'Lead not found' });
+      leadId = parsed.data.leadId;
+    }
+    const result = await runAgent({ tenantId, agentId: id, message: parsed.data.message, leadId, trigger: 'test', testMode: true });
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/runs/recent', async (req: AuthRequest, res) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const rawLimit = Number.parseInt(String(req.query.limit ?? '25'), 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 25;
+    const runs = await pool.query(
+      `SELECT r.*, a.name AS agent_name
+       FROM agent_runs r JOIN bot_agents a ON a.id = r.agent_id AND a.tenant_id = r.tenant_id
+       WHERE r.tenant_id = $1 ORDER BY r.created_at DESC LIMIT $2`,
+      [tenantId, limit]
+    );
+    res.json({ runs: runs.rows });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/runs/:runId', async (req: AuthRequest, res) => {
+  const runId = String(req.params.runId);
+  if (!isUuid(runId)) return res.status(404).json({ error: 'Run not found' });
+  try {
+    const tenantId = (req as any).tenantId;
+    const run = await pool.query(
+      `SELECT r.*, a.name AS agent_name
+       FROM agent_runs r JOIN bot_agents a ON a.id = r.agent_id AND a.tenant_id = r.tenant_id
+       WHERE r.id = $1 AND r.tenant_id = $2`,
+      [runId, tenantId]
+    );
+    if (run.rows.length === 0) return res.status(404).json({ error: 'Run not found' });
+    const actions = await pool.query('SELECT * FROM agent_actions WHERE run_id = $1 AND tenant_id = $2 ORDER BY created_at', [
+      runId,
+      tenantId,
+    ]);
+    res.json({ run: run.rows[0], actions: actions.rows });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/handovers', async (req: AuthRequest, res) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const status = String(req.query.status || 'open');
+    const filter = ['open', 'resolved', 'all'].includes(status) ? status : 'open';
+    const rows = await pool.query(
+      `SELECT h.*, l.full_name AS lead_name, l.phone AS lead_phone,
+              (SELECT content FROM messages m WHERE m.conversation_id = h.conversation_id AND m.tenant_id = h.tenant_id ORDER BY m.created_at DESC LIMIT 1) AS last_message
+       FROM handover_requests h
+       LEFT JOIN leads l ON l.id = h.lead_id AND l.tenant_id = h.tenant_id
+       WHERE h.tenant_id = $1 AND ($2 = 'all' OR h.status = $2)
+       ORDER BY h.created_at DESC LIMIT 100`,
+      [tenantId, filter]
+    );
+    res.json({ handovers: rows.rows });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/handovers', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const conversationId = typeof req.body?.conversationId === 'string' && isUuid(req.body.conversationId) ? req.body.conversationId : null;
+    const reason = String(req.body?.reason || 'Requested by team member').trim().slice(0, 1000) || 'Requested by team member';
+    let leadId: string | null = null;
+    if (conversationId) {
+      const conv = await pool.query('SELECT lead_id FROM conversations WHERE id = $1 AND tenant_id = $2', [conversationId, tenantId]);
+      if (conv.rows.length === 0) return res.status(404).json({ error: 'Conversation not found' });
+      leadId = conv.rows[0].lead_id || null;
+    }
+    const result = await createHandover({ tenantId, leadId, conversationId, reason, requestedBy: 'human' });
+    await auditLog({ tenantId, userId: req.user!.id, action: 'handover.created', entityType: 'handover_request', entityId: result.handover_id });
+    res.status(201).json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/handovers/:handoverId/resolve', requireRole('admin', 'sales_manager'), async (req: AuthRequest, res) => {
+  const handoverId = String(req.params.handoverId);
+  if (!isUuid(handoverId)) return res.status(404).json({ error: 'Handover not found' });
+  try {
+    const tenantId = (req as any).tenantId;
+    const found = await pool.query('SELECT * FROM handover_requests WHERE id = $1 AND tenant_id = $2', [handoverId, tenantId]);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Handover not found' });
+    if (found.rows[0].status === 'resolved') return res.json({ handover: found.rows[0] });
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : null;
+    const updated = await pool.query(
+      `UPDATE handover_requests SET status = 'resolved', resolved_by = $1, resolved_at = NOW(), resolution_note = $2
+       WHERE id = $3 AND tenant_id = $4 RETURNING *`,
+      [req.user!.id, note, handoverId, tenantId]
+    );
+    // Hand the conversation back to the assistant only if the team asks for it.
+    if (req.body?.reopen === true && found.rows[0].conversation_id) {
+      await pool.query("UPDATE conversations SET status = 'bot', updated_at = NOW() WHERE id = $1 AND tenant_id = $2 AND status = 'human'", [
+        found.rows[0].conversation_id,
+        tenantId,
+      ]);
+    }
+    await auditLog({ tenantId, userId: req.user!.id, action: 'handover.resolved', entityType: 'handover_request', entityId: handoverId, details: { reopen: req.body?.reopen === true } });
+    res.json({ handover: updated.rows[0] });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

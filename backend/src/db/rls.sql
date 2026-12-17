@@ -220,6 +220,36 @@ CREATE POLICY tenant_isolation ON file_blobs
   USING (tenant_id = app_current_tenant())
   WITH CHECK (tenant_id = app_current_tenant());
 
+-- ---------- Dynamic coverage for any newer tenant-owned tables ----------
+-- Enables RLS + a tenant policy on every public table with a tenant_id column
+-- that was not explicitly covered above. Tables listed above are skipped
+-- (already handled). Dark mode: FORCE stays off.
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT c.relname AS tablename
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND a.attnum > 0 AND NOT a.attisdropped
+    WHERE n.nspname = 'public' AND c.relkind = 'r'
+      AND c.relname NOT IN (
+        'tenants', 'users', 'tenant_settings', 'leads', 'conversations', 'messages',
+        'requirements', 'lead_requirements', 'follow_ups', 'email_logs', 'audit_logs',
+        'documents', 'lead_activities', 'ai_usage_daily', 'knowledge_items',
+        'bot_agents', 'team_invitations', 'file_blobs'
+      )
+  LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', r.tablename);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', r.tablename);
+    EXECUTE format(
+      'CREATE POLICY tenant_isolation ON %I FOR ALL USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant())',
+      r.tablename
+    );
+  END LOOP;
+END $$;
+
 COMMIT;
 
 -- Verification (run after):

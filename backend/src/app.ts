@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
 import config from './config';
 import { processDueFollowUps } from './services/followup';
+import { processDueWorkflowRuns } from './services/automation';
 
 import authRoutes from './routes/auth';
 import leadRoutes from './routes/leads';
@@ -21,6 +22,11 @@ import integrationRoutes from './routes/integrations';
 import knowledgeRoutes from './routes/knowledge';
 import agentRoutes from './routes/agents';
 import subscriptionRoutes from './routes/subscription';
+import modelCentreRoutes from './routes/model-centre';
+import automationRoutes from './routes/automations';
+import marketplaceRoutes from './routes/marketplace';
+import healthCentreRoutes from './routes/health-centre';
+import aiLabRoutes from './routes/ai-lab';
 
 const app = express();
 
@@ -88,7 +94,8 @@ app.get('/api/cron/followups', async (req, res) => {
   }
   try {
     const processed = await processDueFollowUps(100);
-    res.json({ ok: true, processed });
+    const workflows = await processDueWorkflowRuns(25).catch(() => 0);
+    res.json({ ok: true, processed, workflows });
   } catch (err: any) {
     res.status(500).json({ error: 'Follow-up processing failed' });
   }
@@ -142,7 +149,10 @@ app.use(async (req, _res, next) => {
         if (typeof timer.unref === 'function') timer.unref();
       });
       await Promise.race([
-        processDueFollowUps(5).catch((err) => console.error('Follow-up scan failed:', err)),
+        Promise.all([
+          processDueFollowUps(5).catch((err) => console.error('Follow-up scan failed:', err)),
+          processDueWorkflowRuns(5).catch((err) => console.error('Workflow scan failed:', err)),
+        ]).then(() => undefined),
         timeBudget,
       ]);
     } catch (err) {
@@ -165,6 +175,11 @@ app.use('/api/knowledge', knowledgeRoutes);
 app.use('/api/agents', agentRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/model-centre', modelCentreRoutes);
+app.use('/api/automations', automationRoutes);
+app.use('/api/marketplace', marketplaceRoutes);
+app.use('/api/health-centre', healthCentreRoutes);
+app.use('/api/ai-lab', aiLabRoutes);
 
 // Error handler
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

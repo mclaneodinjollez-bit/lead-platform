@@ -6,6 +6,7 @@ import auditLog from '../utils/audit';
 import { normalizePhone } from '../utils/phone';
 import { isUuid, parseBody } from '../utils/validation';
 import { escapeCsvCell } from '../utils/csv';
+import { emitEvent } from '../services/automation';
 
 const router = Router();
 router.use(authenticate);
@@ -281,6 +282,13 @@ router.post('/', requireRole('admin', 'sales_manager', 'sales_rep'), requireActi
       details: { phone, source: data.source || 'manual' },
     });
 
+    void emitEvent(tenantId, 'lead.created', lead.id, {
+      leadId: lead.id,
+      status: lead.status || 'new',
+      source: lead.source || 'manual',
+      name: lead.full_name || null,
+    });
+
     res.status(201).json(lead);
   } catch (err: any) {
     if (err?.code === '23505') return res.status(409).json({ error: 'Lead already exists' });
@@ -417,6 +425,14 @@ router.put('/:id', requireRole('admin', 'sales_manager', 'sales_rep'), async (re
       entityId: id,
       details: { ...fields, ...(fields.notes ? { notes: 'updated' } : {}) },
     });
+
+    if (nextStatus !== current.status) {
+      void emitEvent(tenantId, 'lead.status_changed', `${id}:${Date.now()}`, {
+        leadId: id,
+        status: nextStatus,
+        previous_status: current.status,
+      });
+    }
 
     res.json(result.rows[0]);
   } catch (err: any) {

@@ -253,13 +253,23 @@ router.post('/send-to-lead', requireRole('admin', 'sales_manager', 'sales_rep'),
     }
 
     // Update lead status only after at least one channel accepted the message.
-    await pool.query(
+    const statusUpdate = await pool.query(
       `UPDATE leads SET status = CASE WHEN status = 'opted_out' THEN status ELSE 'requirements_sent' END,
               requirements_sent_at = NOW(), consent_given = true, consent_at = COALESCE(consent_at, NOW()),
               last_activity_at = NOW()
-       WHERE id = $1 AND tenant_id = $2`,
+       WHERE id = $1 AND tenant_id = $2 RETURNING status`,
       [leadId, tenantId]
     );
+    if (statusUpdate.rows[0]?.status === 'requirements_sent') {
+      void import('../services/automation')
+        .then(({ emitEvent }) =>
+          emitEvent(tenantId, 'lead.status_changed', `${leadId}:${Date.now()}`, {
+            leadId,
+            status: 'requirements_sent',
+          })
+        )
+        .catch(() => {});
+    }
 
     const settings = await getTenantSettings(tenantId);
     const followUps = await scheduleLeadFollowUps(tenantId, leadId, settings || {});

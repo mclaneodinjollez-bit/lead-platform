@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "test": "tsx --test tests/core.test.ts tests/rls.test.ts",
+    "test": "tsx --test tests/core.test.ts tests/rls.test.ts tests/platform.test.ts",
     "start": "node dist/index.js",
+    "worker": "tsx src/worker.ts",
+    "worker:prod": "node dist/worker.js",
     "migrate": "tsx src/db/migrate.ts",
     "migrate:status": "tsx src/db/rls-status.ts",
     "seed": "tsx src/db/seed.ts"
@@ -15,7 +17,6 @@
   "dependencies": {
     "@vercel/functions": "^4.0.1",
     "axios": "^1.22.0",
-    "bcryptjs": "^2.4.3",
     "bullmq": "^5.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -34,7 +35,6 @@
     "zod": "^3.23.0"
   },
   "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.7",

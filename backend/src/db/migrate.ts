@@ -21,6 +21,31 @@ async function migrate() {
     const rls = fs.readFileSync(rlsPath, 'utf-8');
     await client.query(rls);
     console.log('RLS policies applied (dark mode: FORCE is off).');
+
+    // Stage 1b–11: platform tables (agents, usage ledger, knowledge chunks,
+    // automation, marketplace, eval lab, entitlements). Additive + idempotent.
+    const platformPath = path.join(__dirname, 'platform.sql');
+    const platform = fs.readFileSync(platformPath, 'utf-8');
+    await client.query(platform);
+    console.log('Platform tables applied.');
+
+    // pgvector is optional: try to enable it, then add the embedding column and
+    // index if the extension became available.
+    try {
+      await client.query('CREATE EXTENSION IF NOT EXISTS vector');
+      await client.query('ALTER TABLE knowledge_chunks ADD COLUMN IF NOT EXISTS embedding vector(1536)');
+      await client.query(
+        `CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_embedding
+         ON knowledge_chunks USING hnsw (embedding vector_cosine_ops)`
+      ).catch(() => {});
+      console.log('pgvector enabled.');
+    } catch (err: any) {
+      console.log('pgvector not available; knowledge retrieval falls back to lexical chunks:', err?.message || err);
+    }
+
+    // Re-apply dark RLS so the newly created tenant tables are covered too.
+    await client.query(rls);
+    console.log('RLS policies extended to new tenant tables.');
   } catch (err) {
     console.error('Migration failed:', err);
     process.exit(1);
