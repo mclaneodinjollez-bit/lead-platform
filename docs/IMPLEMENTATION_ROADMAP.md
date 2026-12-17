@@ -25,7 +25,9 @@ Backend stages 1b–11 and the six studios are **code complete, tested and built
 | 10 Billing | `plan_entitlements` seeded per plan, `tenant_budgets`, `requireEntitlement` middleware on workflows/marketplace/ai-lab, usage vs limits shown in Health Centre | Stripe checkout for add-ons; live paid tiers |
 | 11 AI Lab | `eval_cases`, `eval_runs`, rubric parser/scorer, run endpoint calling the tenant's routed model and recording cost, AI Lab UI with metrics, editor and run output | model comparison + prompt versioning (11c/11d) |
 
-**Blocked on owner-supplied credentials only:** production DB migration (`DATABASE_URL` is sensitive in Vercel and not readable by CLI), Google OAuth redirect URI, Meta WhatsApp app, SMTP/Resend key, Stripe live account, always-on host for worker + gateway.
+**Production verification (2026-12-17):** schema, RLS-dark, platform tables and pgvector were applied to the production database during a one-off Vercel build (temporary script removed; `vercel.json` restored). A throwaway trial workspace then ran an end-to-end smoke pass against the live public API covering all studio endpoints - 62/62 checks passed: Model Centre read/budget/routing, agent preset + tools allow-list, knowledge create/index/reindex (pgvector on, 1 chunk), workflow create/manual run/enable/templates/runs, marketplace catalogue/config/reject-bad-URL/delete, Health Centre snapshot/events/non-admin platform scope stays tenant-only, AI Lab eval case + real model call scored 100%, and existing leads/agents APIs. The smoke workspace and all cascading rows were deleted after the run.
+
+**Blocked on owner-supplied credentials or actions only:** Google OAuth redirect URI in Google Cloud Console, Meta WhatsApp app, SMTP/Resend key, Stripe live account, always-on host for worker + gateway, non-owner runtime DB role (`APP_DATABASE_URL`) for enforcing RLS.
 
 ---
 
