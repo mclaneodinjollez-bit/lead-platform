@@ -827,12 +827,14 @@ router.post('/whatsapp/evolution/check', requireRole('admin'), async (req: AuthR
   try {
     const tenantId = (req as any).tenantId as string;
     const existing = (await getTenantSettings(tenantId)) || {};
-    // Explicit request values win, then the platform-managed server, then any
+    // Explicit request values win, then the platform-managed gateway (database
+    // value first, env fallback - the tunnel URL changes over time), then any
     // tenant-saved server (which may point at an old tunnel that no longer exists).
-    const apiUrl = String(parsed.data.api_url || config.evolutionUrl || existing.whatsapp_api_url || '')
+    const target = await getEvolutionTarget();
+    const apiUrl = String(parsed.data.api_url || target.url || existing.whatsapp_api_url || '')
       .trim()
       .replace(/\/+$/, '');
-    const apiKey = String(parsed.data.api_key || config.evolutionApiKey || existing.whatsapp_api_key || '').trim();
+    const apiKey = String(parsed.data.api_key || target.key || existing.whatsapp_api_key || '').trim();
 
     if (!apiUrl || !apiKey) {
       return res.status(400).json({
@@ -908,10 +910,12 @@ router.post('/whatsapp/evolution/connect', requireRole('admin'), async (req: Aut
 
   try {
     const existing = (await getTenantSettings(tenantId)) || {};
-    // Explicit request values win, then the platform-managed server, then any
+    // Explicit request values win, then the platform-managed gateway (database
+    // value first, env fallback - the tunnel URL changes over time), then any
     // tenant-saved server (which may point at an old tunnel that no longer exists).
-    const apiUrl = String(data.api_url || config.evolutionUrl || existing.whatsapp_api_url || '').trim().replace(/\/+$/, '');
-    const apiKey = String(data.api_key || config.evolutionApiKey || existing.whatsapp_api_key || '').trim();
+    const target = await getEvolutionTarget();
+    const apiUrl = String(data.api_url || target.url || existing.whatsapp_api_url || '').trim().replace(/\/+$/, '');
+    const apiKey = String(data.api_key || target.key || existing.whatsapp_api_key || '').trim();
 
     if (!apiUrl || !apiKey) {
       return res.status(400).json({

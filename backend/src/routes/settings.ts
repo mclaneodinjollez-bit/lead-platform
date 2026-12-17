@@ -20,7 +20,7 @@ import { getAIResponse, testAiProvider, getAiUsageToday } from '../services/ai';
 import { AI_PROVIDER_PRESETS, anyPlatformFreeKey } from '../config/ai-providers';
 import { normalizeBotRules, normalizeCollectFields, normalizeHandoffKeywords } from '../utils/bot-config';
 import { parseBody } from '../utils/validation';
-import { getMetaOAuthConfig } from '../services/platform-config';
+import { getMetaOAuthConfig, getEvolutionTarget } from '../services/platform-config';
 
 const router = Router();
 router.use(authenticate);
@@ -256,13 +256,14 @@ router.get('/integrations', async (req: AuthRequest, res) => {
     configId: config.metaEmbeddedConfigId || '',
     secretSaved: Boolean(config.metaAppSecret),
   }));
+  const evoTarget = await getEvolutionTarget().catch(() => ({ url: config.evolutionUrl, key: config.evolutionApiKey }));
   res.json({
     channels: INTEGRATIONS,
     webhooks: {
       whatsapp: `${base}/api/webhooks/whatsapp/${tenantId}`,
     },
     platform: {
-      evolution: Boolean(config.evolutionUrl && config.evolutionApiKey),
+      evolution: Boolean(evoTarget.url && evoTarget.key),
       googleOAuth: Boolean(config.googleClientId && config.googleClientSecret),
       microsoftOAuth: Boolean(config.microsoftClientId && config.microsoftClientSecret),
       metaOAuth: Boolean(metaOAuthCfg.appId && metaOAuthCfg.appSecret && metaOAuthCfg.configId),
@@ -307,6 +308,7 @@ router.get('/ai-usage', requireRole('admin', 'sales_manager'), async (req: AuthR
 
 // Platform readiness checklist for the workspace owner (public-launch setup).
 router.get('/readiness', requireRole('admin'), async (_req: AuthRequest, res) => {
+  const evoTarget = await getEvolutionTarget().catch(() => ({ url: config.evolutionUrl, key: config.evolutionApiKey }));
   res.json({
     googleAuth: Boolean(config.googleClientId && config.googleClientSecret),
     firebaseProject: config.firebaseProjectId,
@@ -321,7 +323,7 @@ router.get('/readiness', requireRole('admin'), async (_req: AuthRequest, res) =>
         geminiApiKey: config.geminiApiKey,
       }) || Boolean(config.platformOllamaUrl),
     publicBaseUrl: Boolean(config.baseUrl),
-    managedEvolution: Boolean(config.evolutionUrl && config.evolutionApiKey),
+    managedEvolution: Boolean(evoTarget.url && evoTarget.key),
   });
 });
 
