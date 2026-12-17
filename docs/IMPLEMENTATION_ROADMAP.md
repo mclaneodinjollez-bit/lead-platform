@@ -6,6 +6,29 @@ Sizing: **S** < 1 day · **M** 1–3 days · **L** 3–7 days · **XL** 1–2 we
 
 ---
 
+## Implementation status — 2026-12-17
+
+Backend stages 1b–11 and the six studios are **code complete, tested and built** (`npm test` 56/56, `tsc --noEmit`, backend + frontend production builds). Commits: `ded6a11` (1a RLS), `4a0dfd1` (backend 1b–11), `b6f1df1` (studio pages).
+
+| Stage | What shipped in the repo | Still needs |
+|---|---|---|
+| 1b–1d | `db/tenant.ts` (`withTenant`, `withPlatformAdmin` with audit log); `rls.sql` extended by a dynamic loop over every public table with `tenant_id`; `platform.sql`; `migrate.ts` runs schema → RLS dark → platform tables → optional pgvector → RLS again | one `npm run migrate` against production (needs `DATABASE_URL`), then moving the app to a non-owner role (1b/1c) |
+| Crypto | `v2:` ciphertexts with own salt + optional `ENCRYPTION_KEY_V2`; legacy v1 decrypt-only; `encryptionVersion()` | set `ENCRYPTION_KEY_V2` in production when ready to rotate |
+| 2 Agent core | `services/agents/tools.ts` (default-deny registry, zod args, 12 tools), `runtime.ts` (allow-list, limits, JSON-plan fallback, `agent_runs`/`agent_actions`), agent tools API, tool toggles + limits/test UI in AI Employees; handover columns + routes | live run against a real provider (covered by the test bench) |
+| 3 Model router + ledger | `model_router` price table, `ai_usage_events` per call, fallback event, budget hard stop, routing policy, Model Centre UI/API | set `OPENAI_API_KEY`/`ANTHROPIC_API_KEY` etc. for BYOK providers; prices editable in Model Centre |
+| 4 Retrieval | `knowledge_chunks`, chunker (~500 tokens, 15% overlap), lexical ranking fallback, optional pgvector + embeddings, auto-index hooks, reindex API, Knowledge index status panel | `CREATE EXTENSION vector` (attempted by `npm run migrate`; falls back cleanly if unavailable) and an embeddings key (e.g. `OPENAI_API_KEY`) |
+| 5 Automation | `workflows`, `workflow_events`, `workflow_runs`, `workflow_steps`, `workflow_deliveries`; event bus with unique event keys; run claim/lock; dedupe + idempotency ledger; 11 step executors incl. SSRF-guarded `http_request`; templates; run history UI + run-now; `cron/workflows` safety net | run the worker to drive waits/queues |
+| 6 Marketplace | Catalogue with licence-reviewed connectors (Slack, Webhook, Telegram, Notion, HubSpot, Shopify, Stripe, Google Sheets — Nango not adopted), encrypted credentials, HTTPS-only validation, live test endpoint that records `connected`/`error`, in-place config UI | real OAuth apps for Slack/Notion/HubSpot/Sheets; live tests record honest status until then |
+| 7 Workers | `worker.ts` (heartbeat, due follow-ups, due workflow runs, graceful shutdown); `npm run worker` / `worker:prod`; heartbeat shown in Health Centre | deploy on an always-on host |
+| 8 Observability | `system_events`, `logEvent`, health snapshot endpoint, Command & Health Centre (workers, follow-ups, workflow runs, AI 24h, events, errors, plan usage, 30 s auto-refresh), super_admin platform scope | OTLP export / Langfuse optional later |
+| 9 Scale | `tenant_budgets`, `ai_usage_events` indexes, `file_blobs` size accounting can build on existing schema | object storage + connection pooling check |
+| 10 Billing | `plan_entitlements` seeded per plan, `tenant_budgets`, `requireEntitlement` middleware on workflows/marketplace/ai-lab, usage vs limits shown in Health Centre | Stripe checkout for add-ons; live paid tiers |
+| 11 AI Lab | `eval_cases`, `eval_runs`, rubric parser/scorer, run endpoint calling the tenant's routed model and recording cost, AI Lab UI with metrics, editor and run output | model comparison + prompt versioning (11c/11d) |
+
+**Blocked on owner-supplied credentials only:** production DB migration (`DATABASE_URL` is sensitive in Vercel and not readable by CLI), Google OAuth redirect URI, Meta WhatsApp app, SMTP/Resend key, Stripe live account, always-on host for worker + gateway.
+
+---
+
 ## Sequencing principle
 
 The brief lists 12 phases. Some can wait; some block later ones. The dependency order that matters:
