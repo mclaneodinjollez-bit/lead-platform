@@ -4,8 +4,10 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
 import config from './config';
+import pool from './db/connection';
 import { processDueFollowUps } from './services/followup';
 import { processDueWorkflowRuns } from './services/automation';
+import { logEvent } from './services/observability';
 
 import authRoutes from './routes/auth';
 import leadRoutes from './routes/leads';
@@ -80,8 +82,10 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString(), service: 'halo-halo' });
 });
 
-// Daily/serverless cron: send due follow-ups. Requires CRON_SECRET in production.
-// Vercel automatically sends "Authorization: Bearer <CRON_SECRET>" when the env var is set.
+// Serverless worker tick: sends due follow-ups, advances the workflow queue
+// and publishes a heartbeat for the Command & Health Centre. Vercel sends
+// "Authorization: Bearer <CRON_SECRET>" automatically when CRON_SECRET is set;
+// an external scheduler (or the local Windows task) can call it more often.
 app.get('/api/cron/followups', async (req, res) => {
   const secret = process.env.CRON_SECRET || '';
   if (secret) {
@@ -92,11 +96,37 @@ app.get('/api/cron/followups', async (req, res) => {
   } else if (config.isProduction) {
     return res.status(503).json({ error: 'CRON_SECRET is not configured.' });
   }
+  const started = Date.now();
+  const workerName = String(process.env.CRON_WORKER_NAME || 'serverless-cron').slice(0, 80);
+  let processed = 0;
+  let workflows = 0;
   try {
-    const processed = await processDueFollowUps(100);
-    const workflows = await processDueWorkflowRuns(25).catch(() => 0);
+    processed = await processDueFollowUps(25);
+    workflows = await processDueWorkflowRuns(25).catch((err) => {
+      console.error('Workflow scan failed:', err);
+      return 0;
+    });
+    await pool
+      .query(
+        `INSERT INTO worker_heartbeats (worker_name, last_seen_at, status, meta)
+         VALUES ($1, NOW(), 'ok', $2)
+         ON CONFLICT (worker_name) DO UPDATE
+           SET last_seen_at = NOW(), status = EXCLUDED.status, meta = EXCLUDED.meta`,
+        [workerName, JSON.stringify({ followups: processed, workflows, duration_ms: Date.now() - started, trigger: 'cron' })]
+      )
+      .catch(() => {});
     res.json({ ok: true, processed, workflows });
   } catch (err: any) {
+    await pool
+      .query(
+        `INSERT INTO worker_heartbeats (worker_name, last_seen_at, status, meta)
+         VALUES ($1, NOW(), 'error', $2)
+         ON CONFLICT (worker_name) DO UPDATE
+           SET last_seen_at = NOW(), status = EXCLUDED.status, meta = EXCLUDED.meta`,
+        [workerName, JSON.stringify({ error: String(err?.message || err).slice(0, 300), duration_ms: Date.now() - started, trigger: 'cron' })]
+      )
+      .catch(() => {});
+    logEvent('error', 'cron', 'Scheduled worker tick failed', { error: String(err?.message || err).slice(0, 300) });
     res.status(500).json({ error: 'Follow-up processing failed' });
   }
 });
