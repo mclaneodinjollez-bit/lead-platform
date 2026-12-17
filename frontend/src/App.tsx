@@ -24,6 +24,12 @@ import Privacy from './pages/Privacy';
 import Terms from './pages/Terms';
 import NotFound from './pages/NotFound';
 import AuditLogs from './pages/AuditLogs';
+import AIEmployees from './pages/AIEmployees';
+import Automations from './pages/Automations';
+import ModelCentre from './pages/ModelCentre';
+import Marketplace from './pages/Marketplace';
+import AILab from './pages/AILab';
+import HealthCentre from './pages/HealthCentre';
 import Layout from './components/Layout';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -62,6 +68,12 @@ function AppRoutes() {
         <Route path="conversations/:id" element={<ConversationDetail />} />
         <Route path="requirements" element={<Requirements />} />
         <Route path="assistant" element={<Assistant />} />
+        <Route path="ai-employees" element={<AIEmployees />} />
+        <Route path="automations" element={<Automations />} />
+        <Route path="model-centre" element={<ModelCentre />} />
+        <Route path="marketplace" element={<Marketplace />} />
+        <Route path="ai-lab" element={<AILab />} />
+        <Route path="health" element={<HealthCentre />} />
         <Route path="knowledge" element={<Knowledge />} />
         <Route path="subscription" element={<Subscription />} />
         <Route path="documents" element={<Documents />} />

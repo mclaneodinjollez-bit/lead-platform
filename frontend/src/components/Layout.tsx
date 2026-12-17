@@ -4,23 +4,50 @@ import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
 import {
   LayoutDashboard, Users, MessageSquare, FileText, FolderOpen,
-  Calendar, Settings, ScrollText, LogOut, Menu, X, Shield, Bot, BookOpen, Crown, Mail
+  Calendar, Settings, ScrollText, LogOut, Menu, X, Shield, Bot, BookOpen, Crown, Mail,
+  Zap, Coins, PlugZap, FlaskConical, HeartPulse
 } from 'lucide-react';
 import BotLogo from './BotLogo';
 
-const navItems = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/leads', icon: Users, label: 'Leads' },
-  { to: '/conversations', icon: MessageSquare, label: 'Conversations' },
-  { to: '/assistant', icon: Bot, label: 'AI Assistant' },
-  { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base' },
-  { to: '/requirements', icon: FileText, label: 'Requirements' },
-  { to: '/documents', icon: FolderOpen, label: 'Documents' },
-  { to: '/followups', icon: Calendar, label: 'Follow-ups' },
-  { to: '/team', icon: Shield, label: 'Team' },
-  { to: '/subscription', icon: Crown, label: 'Subscription' },
-  { to: '/settings', icon: Settings, label: 'Settings' },
-  { to: '/audit', icon: ScrollText, label: 'Audit Logs' },
+const navSections: { label: string; items: { to: string; icon: typeof Bot; label: string }[] }[] = [
+  {
+    label: 'Leads',
+    items: [
+      { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
+      { to: '/leads', icon: Users, label: 'Leads' },
+      { to: '/conversations', icon: MessageSquare, label: 'Conversations' },
+      { to: '/requirements', icon: FileText, label: 'Requirements' },
+      { to: '/documents', icon: FolderOpen, label: 'Documents' },
+      { to: '/followups', icon: Calendar, label: 'Follow-ups' },
+    ],
+  },
+  {
+    label: 'AI Workforce',
+    items: [
+      { to: '/assistant', icon: Bot, label: 'AI Assistant' },
+      { to: '/ai-employees', icon: Shield, label: 'AI Employees' },
+      { to: '/automations', icon: Zap, label: 'Automations' },
+      { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base' },
+    ],
+  },
+  {
+    label: 'Platform',
+    items: [
+      { to: '/model-centre', icon: Coins, label: 'Model Centre' },
+      { to: '/marketplace', icon: PlugZap, label: 'Marketplace' },
+      { to: '/ai-lab', icon: FlaskConical, label: 'AI Lab' },
+      { to: '/health', icon: HeartPulse, label: 'Command & Health' },
+    ],
+  },
+  {
+    label: 'Workspace',
+    items: [
+      { to: '/team', icon: Users, label: 'Team' },
+      { to: '/subscription', icon: Crown, label: 'Subscription' },
+      { to: '/settings', icon: Settings, label: 'Settings' },
+      { to: '/audit', icon: ScrollText, label: 'Audit Logs' },
+    ],
+  },
 ];
 
 export default function Layout() {
@@ -101,24 +128,31 @@ export default function Layout() {
           </button>
         </div>
 
-        <nav className="scrollbar-none flex-1 space-y-1 overflow-y-auto overscroll-contain p-3">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-gradient-to-r from-emerald-50 to-emerald-50 font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-100'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
-              }
-            >
-              <item.icon size={18} className="shrink-0" />
-              {item.label}
-            </NavLink>
+        <nav className="scrollbar-none flex-1 space-y-4 overflow-y-auto overscroll-contain p-3">
+          {navSections.map((section) => (
+            <div key={section.label}>
+              <p className="mb-1 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">{section.label}</p>
+              <div className="space-y-0.5">
+                {section.items.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === '/'}
+                    onClick={() => setSidebarOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                        isActive
+                          ? 'bg-gradient-to-r from-emerald-50 to-emerald-50 font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-100'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }`
+                    }
+                  >
+                    <item.icon size={18} className="shrink-0" />
+                    {item.label}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
 
