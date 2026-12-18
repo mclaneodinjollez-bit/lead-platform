@@ -319,3 +319,193 @@ INSERT INTO model_prices (model, provider, input_per_1m, output_per_1m) VALUES
   ('gemini-2.0-flash', 'gemini', 0.10, 0.40),
   ('qwen3:8b', 'ollama', 0, 0)
 ON CONFLICT (model) DO NOTHING;
+
+-- ============================================================
+-- Universal Integration Engine (additive + idempotent)
+-- ============================================================
+
+-- Connection lifecycle extensions on the existing connection table.
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS auth_type VARCHAR(30) DEFAULT 'api_key';
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS auth_status VARCHAR(30);
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS token_expires_at TIMESTAMPTZ;
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS scopes JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS webhook_token VARCHAR(80);
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS disabled_at TIMESTAMPTZ;
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS connected_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS last_verified_at TIMESTAMPTZ;
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'integration_connections'::regclass AND conname = 'integration_connections_status_check'
+  ) THEN
+    ALTER TABLE integration_connections DROP CONSTRAINT integration_connections_status_check;
+  END IF;
+  ALTER TABLE integration_connections ADD CONSTRAINT integration_connections_status_check
+    CHECK (status IN ('configured','connected','error','disabled','auth_expired','reauth_required'));
+EXCEPTION WHEN duplicate_object THEN
+  NULL;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_integration_connections_webhook_token
+  ON integration_connections(webhook_token) WHERE webhook_token IS NOT NULL;
+
+-- Level 2: per-agent, per-action grants. Absent row = denied.
+CREATE TABLE IF NOT EXISTS integration_permissions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  agent_id UUID NOT NULL REFERENCES bot_agents(id) ON DELETE CASCADE,
+  provider VARCHAR(60) NOT NULL,
+  action VARCHAR(80) NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  require_approval BOOLEAN NOT NULL DEFAULT FALSE,
+  limits JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, agent_id, provider, action)
+);
+CREATE INDEX IF NOT EXISTS idx_integration_permissions_agent ON integration_permissions(tenant_id, agent_id, enabled);
+
+-- Level 3: human approval for sensitive actions requested by agents.
+CREATE TABLE IF NOT EXISTS integration_approvals (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  provider VARCHAR(60) NOT NULL,
+  action VARCHAR(80) NOT NULL,
+  agent_id UUID REFERENCES bot_agents(id) ON DELETE SET NULL,
+  execution_id UUID,
+  requested_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  args JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','expired','executed','failed')),
+  decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  decided_at TIMESTAMPTZ,
+  note TEXT,
+  result JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '24 hours')
+);
+CREATE INDEX IF NOT EXISTS idx_integration_approvals_tenant_status ON integration_approvals(tenant_id, status, created_at DESC);
+
+-- Execution history (request/response stored redacted + truncated).
+CREATE TABLE IF NOT EXISTS integration_executions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  provider VARCHAR(60) NOT NULL,
+  action VARCHAR(80) NOT NULL,
+  agent_id UUID REFERENCES bot_agents(id) ON DELETE SET NULL,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  run_id UUID REFERENCES agent_runs(id) ON DELETE SET NULL,
+  approval_id UUID REFERENCES integration_approvals(id) ON DELETE SET NULL,
+  status VARCHAR(24) NOT NULL DEFAULT 'running'
+    CHECK (status IN ('running','completed','failed','denied','awaiting_approval','rate_limited','circuit_open','reauth_required')),
+  request JSONB NOT NULL DEFAULT '{}'::jsonb,
+  response JSONB,
+  error TEXT,
+  http_status INTEGER,
+  latency_ms INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  idempotency_key VARCHAR(200),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_integration_executions_tenant_created ON integration_executions(tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_integration_executions_provider_created ON integration_executions(tenant_id, provider, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_integration_executions_idempotency
+  ON integration_executions(tenant_id, provider, action, idempotency_key)
+  WHERE idempotency_key IS NOT NULL AND status = 'completed';
+
+-- Inbound events: signature state, idempotent dedupe, retry schedule, DLQ.
+CREATE TABLE IF NOT EXISTS integration_events (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  provider VARCHAR(60) NOT NULL,
+  external_id VARCHAR(200) NOT NULL,
+  event_type VARCHAR(100) NOT NULL DEFAULT 'integration.event',
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  signature_valid BOOLEAN NOT NULL DEFAULT FALSE,
+  status VARCHAR(20) NOT NULL DEFAULT 'received' CHECK (status IN ('received','processed','failed','dlq')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_error TEXT,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  processed_at TIMESTAMPTZ,
+  UNIQUE (tenant_id, provider, external_id)
+);
+CREATE INDEX IF NOT EXISTS idx_integration_events_due ON integration_events(status, next_attempt_at) WHERE status IN ('received','failed');
+CREATE INDEX IF NOT EXISTS idx_integration_events_tenant ON integration_events(tenant_id, received_at DESC);
+
+-- Credential / lifecycle audit trail (never contains secrets).
+CREATE TABLE IF NOT EXISTS integration_audit_log (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  provider VARCHAR(60),
+  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  actor_type VARCHAR(20) NOT NULL DEFAULT 'user',
+  action VARCHAR(60) NOT NULL,
+  detail JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_integration_audit_tenant ON integration_audit_log(tenant_id, created_at DESC);
+
+-- Tenant-owned custom API integrations.
+CREATE TABLE IF NOT EXISTS custom_integrations (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  key VARCHAR(30) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  description TEXT,
+  category VARCHAR(40) NOT NULL DEFAULT 'custom',
+  base_url TEXT NOT NULL,
+  auth_type VARCHAR(30) NOT NULL DEFAULT 'api_key',
+  actions JSONB NOT NULL DEFAULT '[]'::jsonb,
+  test_method VARCHAR(10) NOT NULL DEFAULT 'GET',
+  test_path TEXT NOT NULL DEFAULT '/',
+  docs_url TEXT,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_custom_integrations_tenant ON custom_integrations(tenant_id, created_at DESC);
+
+-- ---------- Email compliance: suppression list + workflow delivery skip ----------
+-- Workspace-wide do-not-email list written by signed unsubscribe links
+-- (see services/email-compliance.ts). Checked before every tenant email send.
+CREATE TABLE IF NOT EXISTS message_suppressions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  channel VARCHAR(20) NOT NULL DEFAULT 'email' CHECK (channel IN ('email','sms','whatsapp')),
+  address VARCHAR(320) NOT NULL,
+  reason VARCHAR(60) NOT NULL DEFAULT 'unsubscribe',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, channel, address)
+);
+CREATE INDEX IF NOT EXISTS idx_message_suppressions_tenant ON message_suppressions(tenant_id, channel, created_at DESC);
+
+-- platform.sql runs after rls.sql, so the dynamic RLS loop in rls.sql never
+-- sees this table. Scope it explicitly (FORCE stays off, like the rest).
+ALTER TABLE message_suppressions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON message_suppressions;
+CREATE POLICY tenant_isolation ON message_suppressions
+  FOR ALL
+  USING (tenant_id = app_current_tenant())
+  WITH CHECK (tenant_id = app_current_tenant());
+
+-- Workflow deliveries may end as 'skipped' when the recipient has unsubscribed;
+-- skipped is terminal (claimDelivery only reclaims 'failed' deliveries).
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'workflow_deliveries'::regclass AND conname = 'workflow_deliveries_status_check'
+  ) THEN
+    ALTER TABLE workflow_deliveries DROP CONSTRAINT workflow_deliveries_status_check;
+  END IF;
+  ALTER TABLE workflow_deliveries ADD CONSTRAINT workflow_deliveries_status_check
+    CHECK (status IN ('sending','sent','failed','skipped'));
+EXCEPTION WHEN duplicate_object THEN
+  NULL;
+END $$;

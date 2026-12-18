@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import BotLogo from '../components/BotLogo';
 import { GmailIcon, WhatsAppIcon } from '../components/BrandIcons';
+import { SUPPORT_URL } from '../config/support';
 import {
   ArrowRight,
   BookOpen,
@@ -29,30 +30,32 @@ const features = [
   {
     icon: Target,
     title: 'Leads qualified automatically',
-    text: 'Halo Halo greets every buyer, collects the details that matter in your order, and sends the right requirements for their product — even from one free-text message.',
+    text: 'Halo Halo greets each incoming lead, collects the qualifying details you configure, and can send the right requirements for their product — even from a free-text message.',
   },
   {
     icon: CalendarClock,
-    title: 'Follow-ups that never miss',
-    text: 'Personalized follow-ups on WhatsApp, email and SMS — inside the 24-hour window or with approved templates — with retries and human takeover built in.',
+    title: 'Follow-ups that stay on schedule',
+    text: 'Scheduled follow-ups on WhatsApp, email and SMS — inside the 24-hour window or with approved templates — with delivery status and a human takeover path. Pending follow-ups are paused when a lead replies or opts out.',
   },
   {
     icon: Zap,
     title: 'Automation rules',
-    text: 'Keyword-to-reply, hand-to-human and send-requirements rules for the moments that should always work the same way. No AI key required for these.',
+    text: 'Keyword-to-reply, hand-to-human and send-requirements rules for the moments that should run the same way every time. No AI key required for these.',
   },
   {
     icon: ShieldCheck,
-    title: 'Private by design',
-    text: 'Encrypted provider credentials, role-based team access, opt-out handling and complete audit trails for every workspace.',
+    title: 'Access you can control',
+    text: 'Workspace admin and team roles, provider credentials encrypted when saved in Settings, opt-out handling and an audit log of key actions in your workspace.',
   },
 ];
 
+// Keep these in step with PLANS in backend/src/services/subscription.ts: the
+// Subscription page is the source of truth for limits and feature wording.
 const plans = [
   { name: 'Free Trial', price: 'Free', period: '14 days', features: ['1 AI agent', '100 leads', 'WhatsApp, Email & SMS', 'Knowledge base'] },
   { name: 'Starter', price: '$19', period: '/ month', features: ['3 AI agents', '500 leads', '3 team members', 'Automation rules'] },
-  { name: 'Growth', price: '$49', period: '/ month', features: ['Unlimited agents', '5,000 leads', '10 team members', 'Knowledge files'] },
-  { name: 'Pro', price: '$99', period: '/ month', features: ['Unlimited everything', 'Priority support', 'High-volume sending'] },
+  { name: 'Growth', price: '$49', period: '/ month', features: ['Unlimited agents', '5,000 leads', '10 team members', '500 knowledge files'] },
+  { name: 'Pro', price: '$99', period: '/ month', features: ['Unlimited leads, team members, agents & knowledge files', 'Priority support'] },
 ];
 
 export default function Landing() {
@@ -104,8 +107,9 @@ export default function Landing() {
               Every hello, handled <span className="bg-gradient-to-r from-emerald-600 to-emerald-800 bg-clip-text text-transparent">beautifully.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-gray-600 sm:text-lg">
-              Halo Halo greets your leads the moment they message, answers from your own knowledge, collects
-              exactly the details you need, sends requirements and follows up — so no buyer waits and no lead goes cold.
+              Halo Halo receives your leads' messages, answers from the knowledge you provide, collects the details
+              you configure, sends requirements and schedules follow-ups — so routine questions get handled even
+              when your team is busy.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <Link
@@ -131,22 +135,25 @@ export default function Landing() {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 shadow-sm ring-1 ring-gray-100">
                 <MessageSquare size={15} className="text-emerald-700" /> SMS
               </span>
-              <span className="text-gray-500">14-day trial · No credit card · Cancel anytime</span>
+              <span className="text-gray-500">14-day trial · No card required · Plans from $19/month</span>
             </div>
           </div>
 
-          {/* Chat preview */}
+          {/* Chat preview (illustrative, not a live transcript) */}
           <div className="relative mx-auto w-full max-w-md lg:max-w-none" aria-hidden="true">
-            <div className="halo-float-slow absolute -left-4 top-6 z-10 hidden items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 shadow-lg ring-1 ring-emerald-100 sm:flex">
+            <p className="mb-2 text-center text-[11px] font-semibold uppercase tracking-widest text-gray-400">
+              Illustrative example
+            </p>
+            <div className="halo-float-slow absolute -left-4 top-12 z-10 hidden items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-3.5 shadow-lg ring-1 ring-emerald-100 sm:flex">
               <span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-600 text-white"><WhatsAppIcon size={15} /></span>
-              <span className="text-xs font-bold text-gray-800">New lead in 9 seconds</span>
+              <span className="text-xs font-bold text-gray-800">Example conversation</span>
             </div>
             <div className="rounded-[28px] border border-emerald-100 bg-white p-4 shadow-2xl shadow-emerald-900/10 sm:p-5">
               <div className="mb-4 flex items-center gap-3 border-b border-gray-100 pb-3">
                 <BotLogo size={40} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-gray-900">Halo — your assistant</p>
-                  <p className="flex items-center gap-1.5 text-xs text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Online · replies instantly</p>
+                  <p className="flex items-center gap-1.5 text-xs text-emerald-700"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Sample assistant · auto-replies</p>
                 </div>
               </div>
               <div className="space-y-2.5 text-sm">
@@ -156,9 +163,12 @@ export default function Landing() {
                 <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md bg-gradient-to-r from-emerald-600 to-emerald-800 px-3.5 py-2.5 text-white">Perfect. Sending your solar requirements now — and I will follow up tomorrow if you need anything else.</div>
               </div>
               <p className="mt-4 flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
-                <Check size={14} className="shrink-0" /> Lead qualified · Requirements sent · Follow-up scheduled
+                <Check size={14} className="shrink-0" /> Sample: lead qualified · requirements sent · follow-up scheduled
               </p>
             </div>
+            <p className="mt-2 text-center text-[11px] leading-relaxed text-gray-400">
+              Illustrative chat. Actual replies depend on your knowledge, connected providers and settings.
+            </p>
           </div>
         </div>
       </section>
@@ -166,9 +176,9 @@ export default function Landing() {
       {/* Features */}
       <section id="features" className="scroll-mt-20 border-t border-gray-100">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Everything a growth team needs</h2>
+          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Built for teams that sell on messaging</h2>
           <p className="mx-auto mt-3 max-w-2xl text-center text-sm leading-relaxed text-gray-500 sm:text-base">
-            One workspace for conversations, knowledge and follow-through — customized by each business, no code required.
+            One workspace for conversations, knowledge and follow-through — customized by each business from the dashboard, no code required.
           </p>
           <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map((f) => (
@@ -187,12 +197,12 @@ export default function Landing() {
       {/* How it works */}
       <section id="how" className="scroll-mt-20 bg-emerald-50/60">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Live in three steps</h2>
+          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Set up in three steps</h2>
           <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
             {[
-              { step: '1', title: 'Connect your channels', text: 'Scan a WhatsApp QR code or sign in with Google/Microsoft for email, then send a test message. Most businesses are live in under five minutes.' },
+              { step: '1', title: 'Connect your channels', text: 'Scan a WhatsApp QR code or connect Gmail/Outlook for email with the guided setup, then send a test message to confirm it works.' },
               { step: '2', title: 'Shape your agent', text: 'Pick a role — sales, support, booking — add your knowledge and files, choose the questions to ask, and press Make live.' },
-              { step: '3', title: 'Watch leads flow in', text: 'Halo Halo qualifies, sends requirements and follows up automatically, while your team jumps in whenever a human touch wins the deal.' },
+              { step: '3', title: 'Put your assistant to work', text: 'Halo Halo replies, sends requirements and schedules follow-ups, while your team can jump into any conversation from the shared inbox.' },
             ].map((s) => (
               <div key={s.step} className="rounded-3xl bg-white p-6 shadow-sm">
                 <span className="halo-display grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-emerald-600 to-emerald-800 text-lg font-extrabold text-white shadow-md shadow-emerald-500/25">{s.step}</span>
@@ -207,7 +217,7 @@ export default function Landing() {
       {/* Pricing */}
       <section id="pricing" className="scroll-mt-20">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Simple, honest pricing</h2>
+          <h2 className="halo-display text-center text-3xl font-extrabold tracking-tight text-gray-950">Straightforward monthly pricing</h2>
           <p className="mt-3 text-center text-sm text-gray-500">Start free for 14 days. No credit card required.</p>
           <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {plans.map((plan) => (
@@ -246,7 +256,7 @@ export default function Landing() {
           <BotLogo size={64} className="relative mx-auto" />
           <h2 className="halo-display relative mt-5 text-3xl font-extrabold tracking-tight">Your next customer is already messaging.</h2>
           <p className="relative mx-auto mt-3 max-w-xl text-sm leading-relaxed text-emerald-50/90 sm:text-base">
-            Be the business that answers first — politely, accurately, and around the clock.
+            Be the business that answers promptly — from your own knowledge, whenever a lead messages.
           </p>
           <Link
             to="/register"
@@ -270,6 +280,7 @@ export default function Landing() {
           <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-gray-500">
             <Link to="/privacy" className="hover:text-emerald-700">Privacy Policy</Link>
             <Link to="/terms" className="hover:text-emerald-700">Terms of Service</Link>
+            <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="hover:text-emerald-700">Support</a>
             <Link to="/login" className="hover:text-emerald-700">Sign in</Link>
             <Link to="/register" className="font-semibold text-emerald-700 hover:underline">Start free</Link>
           </nav>

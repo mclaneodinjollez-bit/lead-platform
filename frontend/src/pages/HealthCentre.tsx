@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, CheckCircle2, Database, HeartPulse, RefreshCw, ServerCog, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, Database, HeartPulse, PlugZap, RefreshCw, ServerCog, XCircle } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -59,6 +59,19 @@ interface Entitlement {
   checks: Record<string, EntitlementCheck>;
 }
 
+interface IntegrationHealthAlert {
+  severity: string;
+  provider: string | null;
+  code: string;
+  message: string;
+}
+
+interface IntegrationHealthSnapshot {
+  status: string;
+  summary: Record<string, number>;
+  alerts: IntegrationHealthAlert[];
+}
+
 const CHECK_LABELS: Record<string, string> = {
   leads: 'Leads',
   ai_calls: 'AI calls this month',
@@ -96,6 +109,7 @@ export default function HealthCentre() {
   const [levelFilter, setLevelFilter] = useState('');
   const [events, setEvents] = useState<SystemEvent[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
+  const [integrationHealth, setIntegrationHealth] = useState<IntegrationHealthSnapshot | null>(null);
 
   const load = useCallback(
     async (quiet = false) => {
@@ -147,6 +161,33 @@ export default function HealthCentre() {
     }, 30000);
     return () => window.clearInterval(timer);
   }, [load, loadEvents]);
+
+  // Universal Integration Engine health, refreshed on the same cadence.
+  const refreshIntegrationHealth = async () => {
+    try {
+      const res = await api.get('/api/integration-engine/health');
+      setIntegrationHealth(res.data || null);
+    } catch {
+      setIntegrationHealth(null);
+    }
+  };
+  useEffect(() => {
+    let cancelled = false;
+    const loadIntegrationHealth = async () => {
+      try {
+        const res = await api.get('/api/integration-engine/health');
+        if (!cancelled) setIntegrationHealth(res.data || null);
+      } catch {
+        if (!cancelled) setIntegrationHealth(null);
+      }
+    };
+    loadIntegrationHealth();
+    const timer = window.setInterval(loadIntegrationHealth, 30000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const status = snapshot?.status || 'unknown';
 
@@ -259,6 +300,49 @@ export default function HealthCentre() {
               </p>
             </Card>
           </div>
+
+          {/* Integration health (Universal Integration Engine) */}
+          <Card
+            title={
+              <span className="inline-flex items-center gap-2">
+                <PlugZap size={16} className="text-emerald-600" /> Integration health
+              </span>
+            }
+            actions={
+              <button type="button" onClick={() => void refreshIntegrationHealth()} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                Refresh
+              </button>
+            }
+          >
+            {!integrationHealth ? (
+              <EmptyState>Awaiting configuration — the integration engine health is unavailable.</EmptyState>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  <Badge tone={integrationHealth.status === 'ok' ? 'ok' : integrationHealth.status === 'degraded' ? 'warn' : 'error'}>
+                    status: {integrationHealth.status}
+                  </Badge>
+                  {Object.entries(integrationHealth.summary || {}).map(([k, v]) => (
+                    <Badge key={k} tone="muted">
+                      {k}: {String(v)}
+                    </Badge>
+                  ))}
+                </div>
+                {integrationHealth.alerts && integrationHealth.alerts.length > 0 ? (
+                  <ul className="divide-y divide-slate-100">
+                    {integrationHealth.alerts.map((a, i) => (
+                      <li key={i} className="flex flex-wrap items-start gap-2 py-2 text-xs">
+                        <Badge tone={a.severity === 'error' ? 'error' : a.severity === 'warning' ? 'warn' : 'info'}>{a.severity}</Badge>
+                        <span className="min-w-0 flex-1 break-words text-slate-700">{a.message}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-slate-500">No alerts.</p>
+                )}
+              </div>
+            )}
+          </Card>
 
           {/* Workers */}
           <Card title="Worker heartbeats">

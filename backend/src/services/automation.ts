@@ -44,7 +44,7 @@ export const ALLOWED_STEP_TYPES: StepType[] = [
   'add_tag', 'ai_classify', 'agent_handoff', 'run_agent', 'http_request',
 ];
 
-export const ALLOWED_EVENT_TYPES = ['lead.created', 'message.inbound', 'lead.status_changed', 'followup.due', 'manual'];
+export const ALLOWED_EVENT_TYPES = ['lead.created', 'message.inbound', 'lead.status_changed', 'followup.due', 'manual', 'integration.event'];
 
 const LEAD_UPDATE_FIELDS = ['full_name', 'email', 'location', 'product_interest', 'status', 'lead_score', 'notes'];
 const LEAD_STATUSES = ['new', 'contacted', 'info_collected', 'qualified', 'requirements_sent', 'follow_up', 'interested', 'application', 'acquired', 'not_interested', 'unqualified', 'lost', 'opted_out'];
@@ -292,7 +292,7 @@ async function claimDelivery(run: any, stepIndex: number): Promise<boolean> {
   return res.rows.length > 0;
 }
 
-async function finishDelivery(run: any, stepIndex: number, status: 'sent' | 'failed', response: any) {
+async function finishDelivery(run: any, stepIndex: number, status: 'sent' | 'failed' | 'skipped', response: any) {
   await pool.query(
     `UPDATE workflow_deliveries SET status = $1, response = $2, updated_at = NOW()
      WHERE run_id = $3 AND step_index = $4 AND tenant_id = $5`,
@@ -402,6 +402,11 @@ export async function processWorkflowRun(runId: string): Promise<boolean> {
             const text = render(step.text, vars);
             const subject = render(step.subject || 'Update from {{business}}', vars);
             const info = await service.sendFollowUpEmail(lead.email, lead.full_name || '', ctx.business, text);
+            if (info?.suppressed) {
+              await finishDelivery(run, i, 'skipped', { suppressed: true });
+              await logStep(run, i, label, 'skipped', {}, { suppressed: true }, 'Recipient unsubscribed from workspace email.');
+              continue;
+            }
             await logEmail({
               tenantId,
               leadId: lead.id,

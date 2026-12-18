@@ -29,6 +29,8 @@ import automationRoutes from './routes/automations';
 import marketplaceRoutes from './routes/marketplace';
 import healthCentreRoutes from './routes/health-centre';
 import aiLabRoutes from './routes/ai-lab';
+import integrationEngineRoutes, { integrationEventRouter } from './routes/integration-engine';
+import complianceRoutes from './routes/compliance';
 
 const app = express();
 
@@ -100,22 +102,35 @@ app.get('/api/cron/followups', async (req, res) => {
   const workerName = String(process.env.CRON_WORKER_NAME || 'serverless-cron').slice(0, 80);
   let processed = 0;
   let workflows = 0;
+  let integrationEvents = 0;
+  let approvalsExpired = 0;
   try {
     processed = await processDueFollowUps(25);
     workflows = await processDueWorkflowRuns(25).catch((err) => {
       console.error('Workflow scan failed:', err);
       return 0;
     });
+    // Drain due inbound integration events (retries, DLQ) and expire stale
+    // approvals. These never block the follow-up/workflow tick.
+    try {
+      const { getIntegrationService } = await import('./services/integration-engine/service');
+      const svc = getIntegrationService();
+      const ev = await svc.processDue({ limit: 20 }).catch(() => ({ processed: 0, failed: 0, dlq: 0 }));
+      integrationEvents = Number((ev as any)?.processed || 0);
+      approvalsExpired = await svc.repo.expirePendingApprovals().catch(() => 0);
+    } catch {
+      // engine not migrated yet; skip
+    }
     await pool
       .query(
         `INSERT INTO worker_heartbeats (worker_name, last_seen_at, status, meta)
          VALUES ($1, NOW(), 'ok', $2)
          ON CONFLICT (worker_name) DO UPDATE
            SET last_seen_at = NOW(), status = EXCLUDED.status, meta = EXCLUDED.meta`,
-        [workerName, JSON.stringify({ followups: processed, workflows, duration_ms: Date.now() - started, trigger: 'cron' })]
+        [workerName, JSON.stringify({ followups: processed, workflows, integration_events: integrationEvents, approvals_expired: approvalsExpired, duration_ms: Date.now() - started, trigger: 'cron' })]
       )
       .catch(() => {});
-    res.json({ ok: true, processed, workflows });
+    res.json({ ok: true, processed, workflows, integration_events: integrationEvents, approvals_expired: approvalsExpired });
   } catch (err: any) {
     await pool
       .query(
@@ -137,7 +152,10 @@ const generalLimiter = rateLimit({
   max: 600,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: (req) => req.path.startsWith('/api/webhooks/'),
+  skip: (req) => {
+    const url = String(req.originalUrl || req.url || '');
+    return url.startsWith('/api/webhooks/') || url.startsWith('/api/integration-events/');
+  },
 });
 app.use('/api/', generalLimiter);
 
@@ -158,12 +176,24 @@ const webhookLimiter = rateLimit({
 });
 app.use('/api/webhooks/', webhookLimiter);
 
+// Inbound integration events (signed webhook deliveries) also get a generous
+// dedicated limit because they can arrive in bursts from provider systems.
+const integrationEventLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 3000,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/integration-events/', integrationEventLimiter);
+
 // Files saved in the database. Access requires a valid expiring signature or login.
 app.use('/api/files', fileRoutes);
 
 // Public routes
 app.use('/api/auth', authRoutes);
 app.use('/api/webhooks', webhookRoutes);
+app.use('/api/integration-events', integrationEventRouter);
+app.use('/api/compliance', complianceRoutes);
 
 // On serverless hosts without Redis there is no long-running worker. When a warm
 // instance receives normal API traffic, use the opportunity to send anything due.
@@ -182,6 +212,14 @@ app.use(async (req, _res, next) => {
         Promise.all([
           processDueFollowUps(5).catch((err) => console.error('Follow-up scan failed:', err)),
           processDueWorkflowRuns(5).catch((err) => console.error('Workflow scan failed:', err)),
+          (async () => {
+            try {
+              const { getIntegrationService } = await import('./services/integration-engine/service');
+              await getIntegrationService().processDue({ limit: 5 });
+            } catch {
+              // engine tables may not exist yet; ignore
+            }
+          })(),
         ]).then(() => undefined),
         timeBudget,
       ]);
@@ -210,6 +248,7 @@ app.use('/api/automations', automationRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 app.use('/api/health-centre', healthCentreRoutes);
 app.use('/api/ai-lab', aiLabRoutes);
+app.use('/api/integration-engine', integrationEngineRoutes);
 
 // Error handler
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

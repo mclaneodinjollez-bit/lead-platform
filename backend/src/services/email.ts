@@ -2,6 +2,14 @@ import nodemailer from 'nodemailer';
 import { getTenantSettings } from './tenant-settings';
 import { getEmailOAuthConfig, refreshOAuthAccessToken, type EmailOAuthProvider } from './email-oauth';
 import { signFilePath } from '../utils/file-links';
+import {
+  appendUnsubscribeFooter,
+  buildUnsubscribeUrl,
+  isEmailSuppressed,
+  unsubscribeHeaders,
+  unsubscribeLinkBase,
+  unsubscribeSecret,
+} from './email-compliance';
 
 function escapeHtml(value: any): string {
   return String(value ?? '')
@@ -28,8 +36,10 @@ export class EmailService {
   private transporter: nodemailer.Transporter;
   private fromName: string;
   private fromEmail: string;
+  private tenantId?: string;
 
-  constructor(settings: any, oauthAccessToken?: string | null) {
+  constructor(settings: any, oauthAccessToken?: string | null, tenantId?: string) {
+    this.tenantId = tenantId;
     const oauthConfig = oauthAccessToken ? getEmailOAuthConfig(settings.email_auth_type) : null;
     const auth = oauthAccessToken
       ? {
@@ -66,15 +76,55 @@ export class EmailService {
     return true;
   }
 
-  async sendEmail(to: string, subject: string, html: string, text?: string): Promise<any> {
+  async sendEmail(
+    to: string,
+    subject: string,
+    html: string,
+    text?: string,
+    options: { unsubscribeUrl?: string; headers?: Record<string, string> } = {}
+  ): Promise<any> {
+    // Workspace-level suppression (from signed unsubscribe links). Account
+    // emails sent through the platform service have no tenantId and are exempt.
+    if (this.tenantId) {
+      const suppressed = await isEmailSuppressed(this.tenantId, to).catch(() => false);
+      if (suppressed) {
+        return { suppressed: true, accepted: [], rejected: [], messageId: null };
+      }
+    }
+
+    const unsubscribeUrl = options.unsubscribeUrl || this.unsubscribeUrlFor(to);
+    let finalHtml = html;
+    let finalText = text || html.replace(/<[^>]*>/g, '');
+    const headers: Record<string, string> = { ...(options.headers || {}) };
+    if (unsubscribeUrl) {
+      const withFooter = appendUnsubscribeFooter({ html: finalHtml, text: finalText }, unsubscribeUrl);
+      finalHtml = withFooter.html ?? finalHtml;
+      finalText = withFooter.text ?? finalText;
+      for (const [key, value] of Object.entries(unsubscribeHeaders(unsubscribeUrl))) {
+        if (!Object.keys(headers).some((h) => h.toLowerCase() === key.toLowerCase())) headers[key] = value;
+      }
+    }
+
     const info = await this.transporter.sendMail({
       from: `"${this.fromName}" <${this.fromEmail}>`,
       to,
       subject,
-      text: text || html.replace(/<[^>]*>/g, ''),
-      html,
+      text: finalText,
+      html: finalHtml,
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
     });
     return info;
+  }
+
+  private unsubscribeUrlFor(to: string): string | undefined {
+    if (!this.tenantId) return undefined;
+    const base = unsubscribeLinkBase();
+    if (!base || !/^https?:\/\//i.test(base)) return undefined;
+    try {
+      return buildUnsubscribeUrl(base, this.tenantId, to, unsubscribeSecret());
+    } catch {
+      return undefined;
+    }
   }
 
   async sendWelcomeEmail(to: string, name: string, businessName: string): Promise<any> {
@@ -157,7 +207,7 @@ export async function getEmailService(tenantId: string): Promise<EmailService | 
     if (!settings.email_oauth_refresh_token) return null;
     try {
       const accessToken = await refreshOAuthAccessToken(authType as EmailOAuthProvider, settings.email_oauth_refresh_token);
-      return new EmailService(settings, accessToken);
+      return new EmailService(settings, accessToken, tenantId);
     } catch (err: any) {
       console.error('Email OAuth token refresh failed:', err?.response?.data?.error_description || err?.message || err);
       return null;
@@ -167,7 +217,7 @@ export async function getEmailService(tenantId: string): Promise<EmailService | 
   if (!settings.smtp_host || !settings.smtp_user || !settings.smtp_password) {
     return null;
   }
-  return new EmailService(settings);
+  return new EmailService(settings, null, tenantId);
 }
 
 // Platform-level sender from environment variables (SMTP_HOST/PORT/USER/PASS/FROM).

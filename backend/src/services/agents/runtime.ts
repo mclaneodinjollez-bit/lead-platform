@@ -27,6 +27,7 @@ export interface RunAgentInput {
   extraInstruction?: string;
   maxSteps?: number;
   testMode?: boolean;
+  userId?: string | null;
 }
 
 export interface RunActionResult {
@@ -99,7 +100,21 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
   const settings = (await getTenantSettings(tenantId)) || {};
   const enabled = await getAgentTools(tenantId, input.agentId).catch(() => []);
   const enabledTools = enabled.filter((t) => t.enabled && AGENT_TOOLS[t.name]).map((t) => AGENT_TOOLS[t.name]);
-  const allowedNames = new Set(enabledTools.map((t) => t.name));
+  // Phase 4: automatic discovery of integration actions granted to this
+  // agent (enabled integration permission + connected integration).
+  let dynamicTools: AgentTool[] = [];
+  try {
+    const { getRuntimeIntegrationTools } = await import('../integration-engine/agent-tools');
+    dynamicTools = await getRuntimeIntegrationTools(tenantId, input.agentId).catch(() => []);
+  } catch {
+    dynamicTools = [];
+  }
+  const allowedNames = new Set<string>([...enabledTools.map((t) => t.name), ...dynamicTools.map((t) => t.name)]);
+  const enabledToolsAll = [...enabledTools, ...dynamicTools];
+  // Merged tool registry: dynamic integration tools cannot collide with
+  // built-in tool names because agent-tools namespaces them.
+  const allTools: Record<string, AgentTool> = { ...AGENT_TOOLS };
+  for (const t of dynamicTools) if (!allTools[t.name]) allTools[t.name] = t;
 
   const runRes = await pool.query(
     `INSERT INTO agent_runs (tenant_id, agent_id, lead_id, conversation_id, trigger, status, input)
@@ -163,6 +178,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     tenantId,
     agentId: input.agentId,
     runId,
+    userId: input.userId || null,
     leadId: input.leadId || null,
     conversationId: input.conversationId || null,
     settings,
@@ -175,7 +191,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       await logAction(toolName, rawArgs, 'failed', null, 'Could not parse tool arguments as JSON.');
       return { content: JSON.stringify({ error: 'Invalid arguments: expected a JSON object.' }) };
     }
-    const tool = AGENT_TOOLS[toolName];
+    const tool = allTools[toolName];
     if (!tool || !allowedNames.has(toolName)) {
       await logAction(toolName, args, 'denied', null, 'Tool is not enabled for this agent.');
       return { content: JSON.stringify({ error: 'Tool is not permitted for this agent.' }) };
@@ -195,7 +211,14 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
     }
     try {
       const result = await tool.execute(toolCtx, parsed.data);
-      await logAction(toolName, parsed.data, 'completed', result);
+      // Integration tools can honestly report awaiting_approval,
+      // denied, rate_limited, circuit_open or failed. Use that status in
+      // the agent action log instead of always "completed".
+      const resultStatus = (result as any)?.status;
+      let logStatus: 'completed' | 'denied' | 'failed' = 'completed';
+      if (resultStatus === 'failed') logStatus = 'failed';
+      else if (['denied', 'rate_limited', 'circuit_open', 'reauth_required'].includes(String(resultStatus || ''))) logStatus = 'denied';
+      await logAction(toolName, parsed.data, logStatus, result);
       return { content: safeJson(result ?? { ok: true }) };
     } catch (err: any) {
       const message = String(err?.message || 'Tool failed').slice(0, 500);
@@ -251,7 +274,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         messages,
         temperature: Math.min(Math.max(Number(config.temperature ?? 0.4) || 0.4, 0), 1),
         max_tokens: Math.min(Math.max(Number(config.maxTokens ?? 500) || 500, 100), 1500),
-        ...(enabledTools.length > 0 ? { tools: toolDefs(enabledTools), tool_choice: 'auto' } : {}),
+        ...(enabledToolsAll.length > 0 ? { tools: toolDefs(enabledToolsAll), tool_choice: 'auto' } : {}),
       });
       const usage = response.usage || {};
       tokensIn += Number(usage.prompt_tokens || 0);
@@ -271,7 +294,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
 
       const content = String(msg.content || '').trim();
       // JSON-plan fallback for providers without native function calling.
-      if (step === 0 && enabledTools.length > 0) {
+      if (step === 0 && enabledToolsAll.length > 0) {
         const plan = parseJsonPlan(content);
         if (plan) {
           const { content: observation } = await executeTool(plan.tool, plan.arguments);

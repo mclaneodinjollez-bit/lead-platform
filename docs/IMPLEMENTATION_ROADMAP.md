@@ -8,7 +8,7 @@ Sizing: **S** < 1 day · **M** 1–3 days · **L** 3–7 days · **XL** 1–2 we
 
 ## Implementation status — 2026-12-17
 
-Backend stages 1b–11 and the six studios are **code complete, tested and built** (`npm test` 56/56, `tsc --noEmit`, backend + frontend production builds). Commits: `ded6a11` (1a RLS), `4a0dfd1` (backend 1b–11), `b6f1df1` (studio pages).
+Backend stages 1b–12 and the six studios are **code complete, tested and built** (`npm test` 71/71, `tsc --noEmit`, backend + frontend production builds). Commits: `ded6a11` (1a RLS), `4a0dfd1` (backend 1b–11), `b6f1df1` (studio pages).
 
 | Stage | What shipped in the repo | Still needs |
 |---|---|---|
@@ -24,6 +24,7 @@ Backend stages 1b–11 and the six studios are **code complete, tested and built
 | 9 Scale | `tenant_budgets`, `ai_usage_events` indexes, `file_blobs` size accounting can build on existing schema | object storage + connection pooling check |
 | 10 Billing | `plan_entitlements` seeded per plan, `tenant_budgets`, `requireEntitlement` middleware on workflows/marketplace/ai-lab, usage vs limits shown in Health Centre | Stripe checkout for add-ons; live paid tiers |
 | 11 AI Lab | `eval_cases`, `eval_runs`, rubric parser/scorer, run endpoint calling the tenant's routed model and recording cost, AI Lab UI with metrics, editor and run output | model comparison + prompt versioning (11c/11d) |
+| 12 Universal Integration Engine | `services/integration-engine/` (contract/registry, auth/vault, executor/policy, adapters for Gemini/OpenAI/Claude/WhatsApp/SMS/SMSUG/email/webhook, events with dedupe/retry/DLQ, custom API builder, health, agent tool bindings), engine routes, Marketplace rewritten on the engine catalog, Health Centre integration health card, `backend/tests/integration-engine.test.ts` (15/15) | prod schema migration + deploy pending; live provider verification needs provider creds; RLS dark rollout covers the engine tables via the dynamic loop |
 
 **Production verification (2026-12-17):** schema, RLS-dark, platform tables and pgvector were applied to the production database during a one-off Vercel build (temporary script removed; `vercel.json` restored). A throwaway trial workspace then ran an end-to-end smoke pass against the live public API covering all studio endpoints - 62/62 checks passed: Model Centre read/budget/routing, agent preset + tools allow-list, knowledge create/index/reindex (pgvector on, 1 chunk), workflow create/manual run/enable/templates/runs, marketplace catalogue/config/reject-bad-URL/delete, Health Centre snapshot/events/non-admin platform scope stays tenant-only, AI Lab eval case + real model call scored 100%, and existing leads/agents APIs. The smoke workspace and all cascading rows were deleted after the run.
 
@@ -207,6 +208,27 @@ tenancy (RLS) ─┬─▶ agent runtime + tools ──▶ automation engine ─
 | 11b | Test bench in AI Employee Studio uses it (before publishing an agent version). |
 | 11c | Model comparison: same prompt set across byok models, show pass rate and cost. |
 | 11d | Prompt versioning with promote/rollback. |
+
+---
+
+## Stage 12 — Universal Integration Engine (integration brief Phase 11–12) · **M**
+
+**Goal:** one integration contract + auto-discovered registry, universal auth/vault, unified actions, 3-level permissions/approvals, signed inbound events with dedupe/retry/DLQ, execution history + health centre, custom API builder, marketplace Connect UI.
+
+| Increment | Change |
+|---|---|
+| 12a | Contract + registry: `services/integration-engine/types.ts`, `registry.ts` (auto-discovery from `adapters/`), legacy 8 connectors bridged via `legacy-bridge.ts` |
+| 12b | Auth/vault: `auth.ts` (OAuth2/API key/bearer/basic/custom headers), `vault.ts` (encrypt/rotate/revoke, redaction) |
+| 12c | Executor + policy: `executor.ts` (connect/verify/disconnect/execute/decideApproval, rate limits, circuit breaker, backoff, idempotency), `policy.ts` (3 levels: org permission, agent action, user approval) |
+| 12d | Adapters + unified actions: gemini, openai, claude, whatsapp, email, sms, smsug, generic-webhook; unified actions SEND_WHATSAPP_MESSAGE, SEND_EMAIL, SEND_SMS, CREATE_PAYMENT, READ_SPREADSHEET, SEARCH_CONTACTS, GENERATE_AI_RESPONSE (+ SEND_WEBHOOK, HTTP_REQUEST) hidden behind adapters |
+| 12e | Events: signed inbound webhooks (`POST /api/integration-events/:provider`), dedupe, retries, DLQ via cron, audit trail |
+| 12f | Custom API builder: declarative HTTPS only (SSRF-guarded), simple + advanced JSON actions, Test button |
+| 12g | Runtime wiring: dynamic integration tools merged into agent loop (`runtime.ts`), agent tools API (`routes/agents.ts`) accepts `integration:<provider>:<action>` names |
+| 12h | Routes: `routes/integration-engine.ts` (catalog/connect/verify/disconnect/permissions/executions/approvals/audit/health/custom) |
+| 12i | Frontend: Marketplace rewritten on `/api/integration-engine/catalog` (search, category chips, connect forms with dynamic fields, verify/disconnect, per-agent action permission toggles, executions, approvals inbox, custom API builder); Health Centre "Integration health" card |
+| 12j | Schema: `platform.sql` additive engine tables (integration_connections extensions, integration_permissions, integration_executions, integration_approvals, integration_events, integration_audit_log, custom_integrations); RLS dynamic loop covers them |
+
+**Acceptance (automated, no external creds):** `backend/tests/integration-engine.test.ts` covers the 15 items of `docs/INTEGRATION_ENGINE_PLAN.md` §5 — 15/15 pass; full backend suite 71/71 pass; `tsc --noEmit` clean; frontend build clean. Design, phases and the acceptance matrix: `docs/INTEGRATION_ENGINE_PLAN.md`.
 
 ---
 

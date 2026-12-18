@@ -165,7 +165,7 @@ export default function Layout() {
             <span className="flex items-center gap-2 text-sm font-bold">
               <Crown size={16} className="shrink-0" /> Halo Halo Premium
             </span>
-            <span className="mt-0.5 block text-xs text-white/85">More leads, more agents, unlimited knowledge.</span>
+            <span className="mt-0.5 block text-xs text-white/85">Higher limits, more team members, more agents.</span>
             <span className="mt-2 inline-block rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold">View plans</span>
           </NavLink>
           <div className="flex items-center gap-3 px-1 py-1">

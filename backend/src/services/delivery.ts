@@ -314,6 +314,11 @@ export async function sendRequirementsToLead(params: {
             requirements,
             baseUrl
           );
+          if (info?.suppressed) {
+            const message = 'This lead unsubscribed from workspace email.';
+            channelErrors.push(message);
+            for (const r of requirements) markFailed(r.id, message);
+          } else {
           const fromEmail = emailService.sender || 'noreply';
           await logEmail({
             tenantId,
@@ -327,6 +332,7 @@ export async function sendRequirementsToLead(params: {
           });
           for (const r of requirements) markDelivered(r.id, 'email');
           emailSent = true;
+          }
         } catch (err: any) {
           const message = providerErrorMessage(err);
           console.error('Requirements email error:', message);

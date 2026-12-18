@@ -79,8 +79,8 @@ export default function AuthShell({ children }: Props) {
           {children}
         </div>
 
-        <p className="mt-5 text-center text-xs text-emerald-900/40">
-          Secure sign-in · Your workspace stays private · Cancel anytime
+        <p className="mt-5 text-center text-xs text-emerald-900/60">
+          Sign in with email or Google
           <span className="mx-2">·</span>
           <Link to="/privacy" className="font-semibold text-emerald-600 hover:underline">Privacy</Link>
           <span className="mx-1.5">·</span>

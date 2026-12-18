@@ -7,6 +7,9 @@ import { isUuid, parseBody } from '../utils/validation';
 import { getTenantSettings } from '../services/tenant-settings';
 import { runAgent } from '../services/agents/runtime';
 import { createHandover, getAgentTools, toolCatalogue } from '../services/agents/tools';
+import { getIntegrationService } from '../services/integration-engine/service';
+import { parseIntegrationToolKey, upsertAgentIntegrationPermission } from '../services/integration-engine/agent-tools';
+import { ValidationError } from '../services/integration-engine/types';
 import {
   AGENT_ROLE_PRESETS,
   agentRoleById,
@@ -230,8 +233,28 @@ router.delete('/:id', requireRole('admin'), async (req: AuthRequest, res) => {
 // ---------- Stage 2: agent tool allow-list, test bench, runs, handovers ----------
 
 // Catalogue of every tool the runtime knows about (default-deny: enabled=false).
-router.get('/tools/catalogue', async (_req: AuthRequest, res) => {
-  res.json({ tools: toolCatalogue() });
+router.get('/tools/catalogue', async (req: AuthRequest, res) => {
+  try {
+    const base = toolCatalogue();
+    let extra: any[] = [];
+    try {
+      const { listAgentIntegrationToolOptions } = await import('../services/integration-engine/agent-tools');
+      const options = await listAgentIntegrationToolOptions(getIntegrationService().repo, (req as any).tenantId, null);
+      extra = options.map((t) => ({
+        name: t.name,
+        description: t.description,
+        sideEffect: t.sideEffect,
+        parameters: t.parameters,
+        kind: 'integration',
+        enabled: Boolean(t.enabled),
+      }));
+    } catch {
+      extra = [];
+    }
+    res.json({ tools: [...base, ...extra] });
+  } catch {
+    res.json({ tools: toolCatalogue() });
+  }
 });
 
 // Tools for one agent with their enabled flag.
@@ -242,7 +265,24 @@ router.get('/:id/tools', async (req: AuthRequest, res) => {
     const tenantId = (req as any).tenantId;
     const found = await pool.query('SELECT id FROM bot_agents WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
     if (found.rows.length === 0) return res.status(404).json({ error: 'Agent not found' });
-    res.json({ tools: await getAgentTools(tenantId, id) });
+    const base = await getAgentTools(tenantId, id);
+    let extra: any[] = [];
+    try {
+      const { listAgentIntegrationToolOptions } = await import('../services/integration-engine/agent-tools');
+      const options = await listAgentIntegrationToolOptions(getIntegrationService().repo, tenantId, id);
+      extra = options.map((t) => ({
+        name: t.name,
+        description: t.description,
+        sideEffect: t.sideEffect,
+        parameters: t.parameters,
+        enabled: Boolean(t.enabled),
+        config: {},
+        integration: { provider: t.provider, action: t.action, tool_name: t.tool_name, available: Boolean(t.available), requires_approval: Boolean(t.requires_approval) },
+      }));
+    } catch {
+      // engine not migrated; static tools only
+    }
+    res.json({ tools: [...base, ...extra] });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -270,9 +310,37 @@ router.put('/:id/tools', requireRole('admin', 'sales_manager'), async (req: Auth
     const found = await pool.query('SELECT id FROM bot_agents WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
     if (found.rows.length === 0) return res.status(404).json({ error: 'Agent not found' });
     const known = new Set(toolCatalogue().map((t) => t.name));
+    let intNames: Set<string> | null = null;
+    try {
+      const { listAgentIntegrationToolOptions } = await import('../services/integration-engine/agent-tools');
+      const options = await listAgentIntegrationToolOptions(getIntegrationService().repo, tenantId, id);
+      intNames = new Set(options.map((t) => t.name));
+    } catch {
+      intNames = null;
+    }
     for (const tool of parsed.data.tools) {
-      if (!known.has(tool.name)) {
+      if (!known.has(tool.name) && !(intNames && intNames.has(tool.name))) {
         return res.status(400).json({ error: `Unknown tool: ${tool.name}. Tools must come from the catalogue.` });
+      }
+      if (tool.name.startsWith('integration:')) {
+        // Integration tool: map to an integration permission grant.
+        const parsedKey = parseIntegrationToolKey(tool.name);
+        if (!parsedKey) return res.status(400).json({ error: `Unknown tool: ${tool.name}.` });
+        try {
+          await upsertAgentIntegrationPermission(getIntegrationService().repo, {
+            tenantId,
+            agentId: id,
+            provider: parsedKey.provider,
+            action: parsedKey.action,
+            enabled: tool.enabled,
+            requireApproval: Boolean((tool.config as any)?.require_approval),
+            createdBy: req.user!.id,
+          });
+        } catch (err: any) {
+          if (err instanceof ValidationError) return res.status(400).json({ error: err.message });
+          throw err;
+        }
+        continue;
       }
       await pool.query(
         `INSERT INTO agent_tools (tenant_id, agent_id, tool_name, enabled, config, updated_at)

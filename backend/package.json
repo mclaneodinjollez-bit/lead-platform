@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "test": "tsx --test tests/core.test.ts tests/rls.test.ts tests/platform.test.ts",
+    "test": "tsx --test tests/core.test.ts tests/rls.test.ts tests/platform.test.ts tests/integration-engine.test.ts tests/email-compliance.test.ts",
     "start": "node dist/index.js",
     "worker": "tsx src/worker.ts",
     "worker:prod": "node dist/worker.js",

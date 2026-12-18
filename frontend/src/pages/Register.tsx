@@ -50,7 +50,7 @@ export default function Register() {
         <p className="mt-2 text-sm text-gray-500">
           {needsSetup
             ? 'Set up the platform owner account and your first business workspace.'
-            : 'Your AI assistant for WhatsApp, email and SMS — ready in minutes.'}
+            : 'Set up your workspace for WhatsApp, email and SMS.'}
         </p>
       </div>
 
@@ -146,7 +146,7 @@ export default function Register() {
 
       {!needsSetup && (
         <ul className="mt-5 space-y-1.5 text-xs text-gray-500">
-          {['14-day free trial — no credit card required', 'Cancel anytime from Subscription'].map((line) => (
+          {['14-day free trial — no credit card required', 'Manage your plan from Subscription'].map((line) => (
             <li key={line} className="flex items-center justify-center gap-1.5 lg:justify-start">
               <CheckCircle2 size={14} className="shrink-0 text-emerald-700" />
               {line}

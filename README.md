@@ -4,7 +4,7 @@
 >
 > Public-launch switches (Google sign-in, Stripe payments, platform SMTP for password-reset/verification mail, managed Evolution server) are environment variables — see `.env.example`. The Settings → Business "Platform readiness" checklist shows what is enabled. Google sign-in redirect URI: `<BASE_URL>/api/auth/google/callback`; Stripe webhook: `<BASE_URL>/api/subscription/webhook`.
 
-A complete, production-ready platform for automated WhatsApp lead acquisition, qualification, follow-up, and conversion tracking.
+An Express + PostgreSQL + React workspace for WhatsApp lead capture, qualification, follow-ups and conversion tracking, with pluggable email, SMS and AI providers.
 
 ## Architecture
 
@@ -174,6 +174,16 @@ See `.env.example` for all required variables.
 - `POST /api/webhooks/whatsapp/:tenantId` - WhatsApp webhook
 - `GET /api/webhooks/whatsapp/:tenantId` - Webhook verification
 - `POST /api/webhooks/email` - Email delivery status
+- `POST /api/subscription/webhook` - Stripe events (`checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `invoice.payment_failed`, `customer.subscription.deleted`; signature-verified with `STRIPE_WEBHOOK_SECRET`)
+- `POST /api/integration-events/:provider` - Integration Engine inbound events (per-connection signed token)
+
+### Subscriptions and email compliance
+- `GET /api/subscription` - Current plan, usage, period end and billing controls (`canManageBilling`, `cancelAtPeriodEnd`, `billingNote`)
+- `POST /api/subscription/checkout` - Start Stripe Checkout (admin only; blocked while a paid plan is already active)
+- `POST /api/subscription/cancel` - Schedule cancellation at period end (admin only, Stripe-billed plans only, audit-logged)
+- `POST /api/subscription/resume` - Undo a scheduled cancellation before the period ends (admin only, audit-logged)
+- `GET /api/compliance/unsubscribe?token=...` - Signed one-click unsubscribe link included in workspace emails
+- `POST /api/compliance/unsubscribe` - Records the suppression and marks matching leads opted out (also accepts RFC 8058 one-click POST)
 
 ### Documents
 - `GET /api/documents` - List documents
@@ -202,10 +212,12 @@ Configure SMTP settings in the Settings page. Supports any SMTP provider (Gmail,
 
 ## AI Assistant
 Configure an OpenAI-compatible API (OpenAI, Dify, Ollama, etc.) in Settings. The AI assistant:
-- Answers questions using approved business information
-- Never invents prices or policies
+- Answers questions using the knowledge and instructions configured for the workspace
+- Is instructed to avoid quoting prices or policies that are not in that knowledge (AI output can still be inaccurate — review conversations)
 - Identifies buying intent
-- Escalates to human when needed
+- Can hand over to a human when needed
+
+Workspace emails sent through the configured mailbox include a signed one-click unsubscribe link and `List-Unsubscribe` headers; the public endpoint at `/api/compliance/unsubscribe` adds the recipient to the workspace suppression list and marks matching leads as opted out.
 
 ## Follow-up Engine
 Automated follow-ups are scheduled when requirements are sent:
@@ -262,4 +274,4 @@ This project uses open-source components with permissive licenses. See individua
 - Dify enterprise features: May require license for multi-tenant
 
 ## Support
-For issues and questions, please open a GitHub issue.
+For issues and questions, please open a GitHub issue: https://github.com/mclaneodinjollez-bit/lead-platform/issues

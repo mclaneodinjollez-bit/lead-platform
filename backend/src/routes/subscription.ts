@@ -6,7 +6,7 @@ import pool from '../db/connection';
 import { AuthRequest, authenticate, tenantScope, requireTenant, requireRole } from '../middleware/auth';
 import auditLog from '../utils/audit';
 import { parseBody } from '../utils/validation';
-import { PLANS, PAID_PLAN_IDS, planById } from '../services/subscription';
+import { PLANS, PAID_PLAN_IDS, planById, stripeCancelEligibility } from '../services/subscription';
 
 const router = Router();
 
@@ -19,6 +19,15 @@ function priceIdFor(planId: string): string {
   if (planId === 'growth') return config.stripePriceGrowth;
   if (planId === 'pro') return config.stripePricePro;
   return '';
+}
+
+// Stripe moved current_period_end from the subscription onto its items in the
+// 2025 API versions; accept either location so period-end dates stay accurate.
+function subscriptionPeriodEnd(sub: any): Date | null {
+  const raw = sub?.items?.data?.[0]?.current_period_end ?? sub?.current_period_end;
+  if (raw === undefined || raw === null) return null;
+  const ms = Number(raw) * 1000;
+  return Number.isFinite(ms) ? new Date(ms) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -45,17 +54,60 @@ function verifyStripeSignature(req: Request, secret: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-async function setTenantPlan(tenantId: string, plan: string, status: string, periodEnd: Date | null, customerId?: string | null) {
+async function setTenantPlan(
+  tenantId: string,
+  plan: string,
+  status: string,
+  periodEnd: Date | null,
+  customerId?: string | null,
+  subscriptionId?: string | null
+) {
   await pool.query(
     `UPDATE tenants
      SET plan = $1, plan_status = $2,
          current_period_end = COALESCE($3, current_period_end),
          stripe_customer_id = COALESCE($4, stripe_customer_id),
+         stripe_subscription_id = COALESCE($5, stripe_subscription_id),
+         cancel_at_period_end = FALSE,
          trial_ends_at = NULL,
          updated_at = NOW()
-     WHERE id = $5`,
-    [plan, status, periodEnd, customerId || null, tenantId]
+     WHERE id = $6`,
+    [plan, status, periodEnd, customerId || null, subscriptionId || null, tenantId]
   );
+}
+
+async function stripeRequest(path: string, method: 'GET' | 'POST', params?: URLSearchParams) {
+  const res = await fetch(`https://api.stripe.com/v1${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${config.stripeSecretKey}`,
+      ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+    },
+    ...(method === 'POST' && params ? { body: params.toString() } : {}),
+  });
+  const data: any = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+// Finds the Stripe subscription to act on. Newer workspaces store the id from
+// the checkout webhook; older ones are looked up by their Stripe customer id.
+async function resolveStripeSubscriptionId(
+  tenant: any
+): Promise<{ id: string | null; error?: string }> {
+  if (tenant.stripe_subscription_id) return { id: String(tenant.stripe_subscription_id) };
+  if (!tenant.stripe_customer_id) return { id: null };
+  try {
+    const query = new URLSearchParams({ customer: String(tenant.stripe_customer_id), limit: '5' });
+    const list = await stripeRequest(`/subscriptions?${query.toString()}`, 'GET');
+    if (!list.ok) {
+      return { id: null, error: list.data?.error?.message || 'Stripe could not list subscriptions.' };
+    }
+    const items: any[] = Array.isArray(list.data?.data) ? list.data.data : [];
+    const live = items.find((s) => !['canceled', 'incomplete_expired'].includes(String(s.status)));
+    return { id: live ? String(live.id) : null };
+  } catch {
+    return { id: null, error: 'Could not reach Stripe.' };
+  }
 }
 
 router.post('/webhook', async (req: Request, res: Response) => {
@@ -73,19 +125,37 @@ router.post('/webhook', async (req: Request, res: Response) => {
       const plan = String(obj.metadata?.plan || '');
       if (tenantId && PAID_PLAN_IDS.includes(plan)) {
         const periodEnd = new Date(Date.now() + 30 * 24 * 3600 * 1000);
-        await setTenantPlan(tenantId, plan, 'active', periodEnd, obj.customer ? String(obj.customer) : null);
+        const subscriptionId =
+          typeof obj.subscription === 'string' ? obj.subscription : obj.subscription?.id || null;
+        await setTenantPlan(
+          tenantId,
+          plan,
+          'active',
+          periodEnd,
+          obj.customer ? String(obj.customer) : null,
+          subscriptionId ? String(subscriptionId) : null
+        );
         await auditLog({ tenantId, action: 'subscription.activated', entityType: 'tenant', entityId: tenantId, details: { plan } });
       }
-    } else if (type === 'customer.subscription.updated') {
+    } else if (type === 'customer.subscription.created' || type === 'customer.subscription.updated') {
       const tenantId = String(obj.metadata?.tenant_id || '');
-      const item = obj.items?.data?.[0];
-      const periodEnd = item?.current_period_end ? new Date(Number(item.current_period_end) * 1000) : null;
+      const periodEnd = subscriptionPeriodEnd(obj);
       const status = obj.status === 'active' || obj.status === 'trialing' ? 'active' : obj.status === 'past_due' ? 'past_due' : null;
       if (tenantId && status) {
         await pool.query(
           `UPDATE tenants SET plan_status = $1, current_period_end = COALESCE($2, current_period_end),
-              stripe_customer_id = COALESCE($3, stripe_customer_id), updated_at = NOW() WHERE id = $4`,
-          [status, periodEnd, obj.customer ? String(obj.customer) : null, tenantId]
+              stripe_customer_id = COALESCE($3, stripe_customer_id),
+              stripe_subscription_id = COALESCE($4, stripe_subscription_id),
+              cancel_at_period_end = $5,
+              updated_at = NOW() WHERE id = $6`,
+          [
+            status,
+            periodEnd,
+            obj.customer ? String(obj.customer) : null,
+            obj.id ? String(obj.id) : null,
+            obj.cancel_at_period_end === true,
+            tenantId,
+          ]
         );
       }
     } else if (type === 'invoice.payment_failed') {
@@ -96,7 +166,19 @@ router.post('/webhook', async (req: Request, res: Response) => {
     } else if (type === 'customer.subscription.deleted') {
       const customerId = obj.customer ? String(obj.customer) : '';
       if (customerId) {
-        await pool.query("UPDATE tenants SET plan_status = 'cancelled', updated_at = NOW() WHERE stripe_customer_id = $1", [customerId]);
+        await pool.query(
+          "UPDATE tenants SET plan_status = 'cancelled', cancel_at_period_end = FALSE, updated_at = NOW() WHERE stripe_customer_id = $1",
+          [customerId]
+        );
+      }
+      const tenantId = String(obj.metadata?.tenant_id || '');
+      const periodEnd = subscriptionPeriodEnd(obj);
+      if (tenantId) {
+        await pool.query(
+          `UPDATE tenants SET plan_status = 'cancelled', cancel_at_period_end = FALSE,
+              current_period_end = COALESCE($1, current_period_end), updated_at = NOW() WHERE id = $2`,
+          [periodEnd, tenantId]
+        );
       }
     }
     return res.json({ received: true });
@@ -121,11 +203,13 @@ router.get('/', async (req: AuthRequest, res) => {
   try {
     const tenantId = (req as any).tenantId;
     const tenantRes = await pool.query(
-      'SELECT id, name, plan, plan_status, trial_ends_at, current_period_end FROM tenants WHERE id = $1',
+      `SELECT id, name, plan, plan_status, trial_ends_at, current_period_end,
+              stripe_customer_id, stripe_subscription_id, cancel_at_period_end
+         FROM tenants WHERE id = $1`,
       [tenantId]
     );
     const tenant = tenantRes.rows[0];
-    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found.' });
 
     const [leads, users, agents, knowledge] = await Promise.all([
       pool.query('SELECT COUNT(*)::int AS c FROM leads WHERE tenant_id = $1', [tenantId]),
@@ -134,11 +218,15 @@ router.get('/', async (req: AuthRequest, res) => {
       pool.query('SELECT COUNT(*)::int AS c FROM knowledge_items WHERE tenant_id = $1 AND kind = $2', [tenantId, 'file']).catch(() => ({ rows: [{ c: 0 }] })),
     ]);
 
+    const eligibility = stripeCancelEligibility(tenant, Boolean(config.stripeSecretKey));
     res.json({
       plan: tenant.plan,
       planStatus: tenant.plan_status,
       trialEndsAt: tenant.trial_ends_at,
       currentPeriodEnd: tenant.current_period_end,
+      cancelAtPeriodEnd: Boolean(tenant.cancel_at_period_end),
+      canManageBilling: eligibility.canManageBilling,
+      billingNote: eligibility.reason,
       paymentsConfigured: Boolean(config.stripeSecretKey),
       usage: {
         leads: leads.rows[0]?.c || 0,
@@ -167,7 +255,20 @@ router.post('/checkout', requireRole('admin'), async (req: AuthRequest, res) => 
   const plan = planById(planId);
   if (!plan) return res.status(400).json({ error: 'Unknown plan.' });
   const tenantId = (req as any).tenantId;
-  const tenantRes = await pool.query('SELECT name FROM tenants WHERE id = $1', [tenantId]);
+  const tenantRes = await pool.query('SELECT name, plan, plan_status FROM tenants WHERE id = $1', [tenantId]);
+  const tenantRow = tenantRes.rows[0];
+  if (!tenantRow) return res.status(404).json({ error: 'Tenant not found.' });
+
+  // Never open a second Stripe subscription for a workspace whose paid plan is
+  // still active: checkout does not replace an existing subscription.
+  const hasActivePaidPlan =
+    PAID_PLAN_IDS.includes(String(tenantRow.plan || '')) &&
+    ['active', 'past_due'].includes(String(tenantRow.plan_status || ''));
+  if (hasActivePaidPlan) {
+    return res.status(409).json({
+      error: 'This workspace already has an active paid plan. Contact support to switch plans instead of starting a second subscription.',
+    });
+  }
   const frontend = frontendBase();
 
   try {
@@ -226,6 +327,140 @@ router.post('/checkout', requireRole('admin'), async (req: AuthRequest, res) => 
     return res.json({ url: data.url });
   } catch (err: any) {
     console.error('Stripe checkout error:', err?.message || err);
+    return res.status(502).json({ error: 'Could not reach Stripe. Try again in a moment.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Cancel / resume a Stripe-billed plan.
+//
+// Cancellation is scheduled for the end of the current paid period, so the
+// workspace keeps its plan until then. Access rules (subscriptionBlockReason)
+// only change once Stripe sends customer.subscription.deleted.
+// ---------------------------------------------------------------------------
+const BILLING_COLUMNS =
+  'id, plan, plan_status, stripe_customer_id, stripe_subscription_id, cancel_at_period_end, current_period_end';
+
+router.post('/cancel', requireRole('admin'), async (req: AuthRequest, res) => {
+  const tenantId = (req as any).tenantId;
+  if (!config.stripeSecretKey) {
+    return res.status(503).json({ error: 'Online payments are not connected on this server. Contact support to cancel your plan.' });
+  }
+
+  try {
+    const tenantRes = await pool.query(`SELECT ${BILLING_COLUMNS} FROM tenants WHERE id = $1`, [tenantId]);
+    const tenant = tenantRes.rows[0];
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found.' });
+
+    const eligibility = stripeCancelEligibility(tenant, true);
+    if (!eligibility.canManageBilling) {
+      return res.status(409).json({ error: eligibility.reason || 'This plan cannot be cancelled from the app.' });
+    }
+    if (tenant.cancel_at_period_end) {
+      return res.json({ ok: true, cancelAtPeriodEnd: true, currentPeriodEnd: tenant.current_period_end });
+    }
+
+    const resolved = await resolveStripeSubscriptionId(tenant);
+    if (resolved.error) return res.status(502).json({ error: `Could not check your subscription with Stripe: ${resolved.error}` });
+    if (!resolved.id) {
+      return res.status(409).json({ error: 'No active Stripe subscription was found for this workspace. Contact support to cancel.' });
+    }
+
+    const params = new URLSearchParams({ cancel_at_period_end: 'true' });
+    const stripeRes = await stripeRequest(`/subscriptions/${encodeURIComponent(resolved.id)}`, 'POST', params);
+    if (!stripeRes.ok || stripeRes.data?.error) {
+      const detail = stripeRes.data?.error?.message || 'Stripe refused the cancellation.';
+      await auditLog({
+        tenantId,
+        userId: req.user!.id,
+        action: 'subscription.cancel_failed',
+        entityType: 'tenant',
+        entityId: tenantId,
+        details: { error: String(detail).slice(0, 200) },
+      });
+      return res.status(502).json({ error: `Could not cancel the subscription: ${detail}` });
+    }
+
+    const sub = stripeRes.data || {};
+    const periodEnd = subscriptionPeriodEnd(sub) || tenant.current_period_end;
+    await pool.query(
+      `UPDATE tenants SET cancel_at_period_end = TRUE, stripe_subscription_id = $1,
+          current_period_end = COALESCE($2, current_period_end), updated_at = NOW()
+        WHERE id = $3`,
+      [resolved.id, periodEnd, tenantId]
+    );
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'subscription.cancel_scheduled',
+      entityType: 'tenant',
+      entityId: tenantId,
+      details: { plan: tenant.plan, current_period_end: periodEnd },
+    });
+    return res.json({ ok: true, cancelAtPeriodEnd: true, currentPeriodEnd: periodEnd });
+  } catch (err: any) {
+    console.error('Stripe cancel error:', err?.message || err);
+    return res.status(502).json({ error: 'Could not reach Stripe. Try again in a moment.' });
+  }
+});
+
+router.post('/resume', requireRole('admin'), async (req: AuthRequest, res) => {
+  const tenantId = (req as any).tenantId;
+  if (!config.stripeSecretKey) {
+    return res.status(503).json({ error: 'Online payments are not connected on this server.' });
+  }
+
+  try {
+    const tenantRes = await pool.query(`SELECT ${BILLING_COLUMNS} FROM tenants WHERE id = $1`, [tenantId]);
+    const tenant = tenantRes.rows[0];
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found.' });
+    if (!PAID_PLAN_IDS.includes(String(tenant.plan || ''))) {
+      return res.status(409).json({ error: 'There is no paid subscription to resume.' });
+    }
+    if (['cancelled', 'expired'].includes(String(tenant.plan_status || ''))) {
+      return res.status(409).json({ error: 'This subscription has ended. Choose a plan in Subscription to start a new one.' });
+    }
+    if (!tenant.cancel_at_period_end) {
+      return res.json({ ok: true, cancelAtPeriodEnd: false, currentPeriodEnd: tenant.current_period_end });
+    }
+    if (!tenant.stripe_subscription_id) {
+      return res.status(409).json({ error: 'No Stripe subscription is linked to this workspace. Contact support to resume it.' });
+    }
+
+    const params = new URLSearchParams({ cancel_at_period_end: 'false' });
+    const stripeRes = await stripeRequest(`/subscriptions/${encodeURIComponent(tenant.stripe_subscription_id)}`, 'POST', params);
+    if (!stripeRes.ok || stripeRes.data?.error) {
+      const detail = stripeRes.data?.error?.message || 'Stripe refused the change.';
+      await auditLog({
+        tenantId,
+        userId: req.user!.id,
+        action: 'subscription.resume_failed',
+        entityType: 'tenant',
+        entityId: tenantId,
+        details: { error: String(detail).slice(0, 200) },
+      });
+      return res.status(502).json({ error: `Could not resume the subscription: ${detail}` });
+    }
+
+    const sub = stripeRes.data || {};
+    const periodEnd = subscriptionPeriodEnd(sub) || tenant.current_period_end;
+    await pool.query(
+      `UPDATE tenants SET cancel_at_period_end = FALSE,
+          current_period_end = COALESCE($1, current_period_end), updated_at = NOW()
+        WHERE id = $2`,
+      [periodEnd, tenantId]
+    );
+    await auditLog({
+      tenantId,
+      userId: req.user!.id,
+      action: 'subscription.cancel_reverted',
+      entityType: 'tenant',
+      entityId: tenantId,
+      details: { plan: tenant.plan, current_period_end: periodEnd },
+    });
+    return res.json({ ok: true, cancelAtPeriodEnd: false, currentPeriodEnd: periodEnd });
+  } catch (err: any) {
+    console.error('Stripe resume error:', err?.message || err);
     return res.status(502).json({ error: 'Could not reach Stripe. Try again in a moment.' });
   }
 });

@@ -59,6 +59,47 @@ export function planById(id: string): Plan | null {
   return PLANS.find((p) => p.id === id) || null;
 }
 
+export interface StripeCancelEligibility {
+  /** True when the workspace can schedule or undo cancellation from the app. */
+  canManageBilling: boolean;
+  /** Plain-language reason shown when in-app cancellation is unavailable. */
+  reason: string | null;
+}
+
+/**
+ * Decide whether a workspace can cancel (or resume) a paid subscription from
+ * the Subscription page. Never assumes a Stripe subscription exists just
+ * because the plan field says so: manually upgraded workspaces must not be
+ * shown a button that would fail.
+ */
+export function stripeCancelEligibility(row: any, hasStripeKey: boolean): StripeCancelEligibility {
+  if (!row) return { canManageBilling: false, reason: 'Workspace not found.' };
+  // Only workspaces with no active paid Stripe subscription (trial, ended, or
+  // legacy free) can manage billing from the app.
+  const paidPlan = PAID_PLAN_IDS.includes(String(row.plan || ''));
+  if (!paidPlan) {
+    return { canManageBilling: false, reason: 'Free and trial workspaces have no paid subscription to cancel.' };
+  }
+  const status = String(row.plan_status || '');
+  if (status === 'cancelled' || status === 'expired') {
+    return {
+      canManageBilling: false,
+      reason: 'This subscription has ended. Choose a plan in Subscription to start a new one.',
+    };
+  }
+  if (!hasStripeKey) {
+    return { canManageBilling: false, reason: 'Online payments are not connected on this server. Contact support to cancel your plan.' };
+  }
+  if (row.cancel_at_period_end) return { canManageBilling: true, reason: null };
+  if (!row.stripe_subscription_id && !row.stripe_customer_id) {
+    return {
+      canManageBilling: false,
+      reason: 'This plan was not billed through Stripe here. Contact support to cancel or change it.',
+    };
+  }
+  return { canManageBilling: true, reason: null };
+}
+
 // Returns a human-readable reason when the tenant must upgrade, else null.
 export function subscriptionBlockReason(row: any, now: Date = new Date()): string | null {
   if (!row) return null;

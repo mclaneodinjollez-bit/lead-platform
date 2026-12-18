@@ -361,6 +361,10 @@ export async function processFollowUp(followUpId: string): Promise<boolean> {
         }
         try {
           const info = await service.sendFollowUpEmail(lead.email, lead.full_name || '', businessName, message);
+          if (info?.suppressed) {
+            errors.push('Email: lead unsubscribed from workspace email');
+            return false;
+          }
           await logEmail({
             tenantId: fu.tenant_id,
             leadId: lead.id,

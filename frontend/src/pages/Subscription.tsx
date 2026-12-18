@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Check, CheckCircle2, Crown, XCircle } from 'lucide-react';
+import { SUPPORT_URL } from '../config/support';
+import { Check, CheckCircle2, Crown, Info, XCircle } from 'lucide-react';
 
 interface PlanLimits {
   leads: number | null;
@@ -51,7 +52,9 @@ export default function Subscription() {
   const [current, setCurrent] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busyPlan, setBusyPlan] = useState<string | null>(null);
+  const [busyBilling, setBusyBilling] = useState<'cancel' | 'resume' | null>(null);
   const checkoutResult = params.get('checkout');
 
   useEffect(() => {
@@ -82,6 +85,57 @@ export default function Subscription() {
     }
   };
 
+  const formatDate = (value: string | null | undefined) => {
+    if (!value) return '';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  };
+
+  const cancelSubscription = async () => {
+    const end = formatDate(current?.currentPeriodEnd);
+    const prompt = end
+      ? `Cancel your subscription? Your plan stays active until ${end} and will not renew.`
+      : 'Cancel your subscription? Your plan stays active until the end of the current billing period and will not renew.';
+    if (!window.confirm(prompt)) return;
+    setBusyBilling('cancel');
+    setError('');
+    setNotice('');
+    try {
+      const res = await api.post('/subscription/cancel', {});
+      setCurrent((c: any) =>
+        c
+          ? {
+              ...c,
+              cancelAtPeriodEnd: true,
+              currentPeriodEnd: res.data?.currentPeriodEnd ?? c.currentPeriodEnd,
+            }
+          : c
+      );
+      setNotice('Subscription cancelled. It will not renew — you keep your plan until the end of the current billing period.');
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Could not cancel the subscription.');
+    } finally {
+      setBusyBilling(null);
+    }
+  };
+
+  const resumeSubscription = async () => {
+    setBusyBilling('resume');
+    setError('');
+    setNotice('');
+    try {
+      const res = await api.post('/subscription/resume', {});
+      setCurrent((c: any) =>
+        c ? { ...c, cancelAtPeriodEnd: false, currentPeriodEnd: res.data?.currentPeriodEnd ?? c.currentPeriodEnd } : c
+      );
+      setNotice('Subscription resumed. Your plan will continue to renew.');
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Could not resume the subscription.');
+    } finally {
+      setBusyBilling(null);
+    }
+  };
+
   if (loading) {
     return <div className="flex min-h-[40vh] items-center justify-center text-sm text-gray-500">Loading subscription...</div>;
   }
@@ -93,6 +147,11 @@ export default function Subscription() {
     return Math.max(0, Math.ceil(diff / (24 * 3600 * 1000)));
   })();
   const paymentsConfigured = Boolean(current?.paymentsConfigured);
+  // Checkout starts a new Stripe subscription, so it is only offered when no
+  // paid plan is currently active. Paid-to-paid switches go through support.
+  const hasActivePaid = Boolean(
+    current && current.plan !== 'trial' && ['active', 'past_due'].includes(String(current.planStatus || ''))
+  );
 
   return (
     <div className="min-w-0">
@@ -103,7 +162,7 @@ export default function Subscription() {
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Subscription</h1>
           <p className="mt-1 max-w-2xl text-sm text-gray-500">
-            Choose the Halo Halo plan that fits your team. Upgrade anytime — your agents, knowledge and leads stay exactly where they are.
+            Choose the Halo Halo plan that fits your team. Upgrading keeps your agents, knowledge and leads exactly where they are.
           </p>
         </div>
       </div>
@@ -111,18 +170,24 @@ export default function Subscription() {
       {checkoutResult === 'success' && (
         <div role="status" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
-          <span>Payment received — thank you! Your new plan activates within a minute. Refresh this page if it still shows the old plan.</span>
+          <span>Payment received — thank you! Your new plan appears here as soon as Stripe confirms the payment (usually within a minute). Refresh this page if it still shows the old plan.</span>
         </div>
       )}
       {checkoutResult === 'cancelled' && (
-        <div className="mb-4 max-w-4xl rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+        <div className="mb-4 max-w-4xl rounded-xl bg-gray-50 p-3 text-sm text-gray-700">
           Checkout was cancelled — no charge was made. You can pick a plan whenever you are ready.
         </div>
       )}
       {error && (
-        <div role="alert" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
+        <div role="alert" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800">
           <XCircle size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="mb-4 flex max-w-4xl items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+          <Info size={16} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 break-words">{notice}</span>
         </div>
       )}
 
@@ -138,18 +203,84 @@ export default function Subscription() {
             </p>
             {currentPlan && <p className="mt-1 break-words text-sm text-gray-500">{currentPlan.description}</p>}
             {current.currentPeriodEnd && (
-              <p className="mt-2 text-xs text-gray-400">
-                Current period ends {new Date(current.currentPeriodEnd).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+              <p className="mt-2 text-xs text-gray-500">
+                {current.cancelAtPeriodEnd
+                  ? `Plan ends ${formatDate(current.currentPeriodEnd)} — will not renew`
+                  : `Current period ends ${formatDate(current.currentPeriodEnd)}`}
               </p>
             )}
+
+            {current.cancelAtPeriodEnd && (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+                <p className="font-semibold">Your subscription is cancelled.</p>
+                <p className="mt-0.5">
+                  You keep {currentPlan?.name || 'your plan'} until {formatDate(current.currentPeriodEnd) || 'the end of the current billing period'} and it will not renew.
+                </p>
+                {canPay && current.canManageBilling && (
+                  <button
+                    type="button"
+                    onClick={resumeSubscription}
+                    disabled={busyBilling !== null}
+                    className="mt-2.5 inline-flex h-9 items-center justify-center rounded-lg bg-white px-3.5 text-xs font-semibold text-amber-900 ring-1 ring-amber-300 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {busyBilling === 'resume' ? 'Resuming...' : 'Keep my subscription'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {!current.cancelAtPeriodEnd && current.canManageBilling && canPay && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gray-50 p-3 text-xs text-gray-600">
+                <span>Cancel at the end of the current billing period. You keep your plan until then.</span>
+                <button
+                  type="button"
+                  onClick={cancelSubscription}
+                  disabled={busyBilling !== null}
+                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-gray-300 bg-white px-3.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busyBilling === 'cancel' ? 'Cancelling...' : 'Cancel subscription'}
+                </button>
+              </div>
+            )}
+
+            {!current.cancelAtPeriodEnd && !current.canManageBilling && current.billingNote && (
+              <p className="mt-3 rounded-lg bg-gray-50 p-2.5 text-xs leading-relaxed text-gray-600">
+                {current.billingNote}{' '}
+                <a
+                  href={SUPPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-emerald-700 hover:underline"
+                >
+                  Contact support
+                </a>
+                .
+              </p>
+            )}
+
+            {hasActivePaid && (
+              <p className="mt-3 rounded-lg bg-gray-50 p-2.5 text-xs leading-relaxed text-gray-600">
+                To switch to a different paid plan,{' '}
+                <a
+                  href={SUPPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-emerald-700 hover:underline"
+                >
+                  contact support
+                </a>{' '}
+                so you are not billed for two plans at once.
+              </p>
+            )}
+
             {!paymentsConfigured && (
-              <p className="mt-3 rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800">
-                Online payments are not connected on this server yet, so upgrades cannot be charged here. Contact support to upgrade manually — nothing about your current plan changes in the meantime.
+              <p className="mt-3 rounded-lg bg-emerald-50 p-2.5 text-xs leading-relaxed text-emerald-800">
+                Online payments are not connected on this server yet, so upgrades and cancellations cannot be processed here. Nothing about your current plan changes in the meantime.
               </p>
             )}
             {!canPay && (
               <p className="mt-3 rounded-lg bg-gray-50 p-2.5 text-xs text-gray-600">
-                Only a workspace administrator can change the plan.
+                Only a workspace administrator can change or cancel the plan.
               </p>
             )}
           </div>
@@ -204,7 +335,7 @@ export default function Subscription() {
               </ul>
               <button
                 type="button"
-                disabled={isCurrent || !isPaid || !canPay || busyPlan === plan.id}
+                disabled={isCurrent || !isPaid || !canPay || hasActivePaid || busyPlan === plan.id}
                 onClick={() => checkout(plan.id)}
                 className={`mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                   isCurrent
@@ -212,15 +343,24 @@ export default function Subscription() {
                     : 'bg-gradient-to-r from-emerald-700 to-emerald-900 text-white shadow-md shadow-emerald-600/20 hover:from-emerald-800 hover:to-emerald-950'
                 }`}
               >
-                {isCurrent ? 'Current plan' : !isPaid ? 'Free trial' : busyPlan === plan.id ? 'Opening secure checkout...' : `Upgrade to ${plan.name}`}
+                {isCurrent
+                  ? 'Current plan'
+                  : !isPaid
+                    ? 'Free trial'
+                    : busyPlan === plan.id
+                      ? 'Opening secure checkout...'
+                      : hasActivePaid
+                        ? 'Switch via support'
+                        : `Upgrade to ${plan.name}`}
               </button>
             </div>
           );
         })}
       </div>
 
-      <p className="mt-5 max-w-4xl text-xs text-gray-400">
-        Prices in USD, billed monthly through secure Stripe checkout. Cancel anytime — your plan stays active until the end of the paid period.
+      <p className="mt-5 max-w-4xl text-xs leading-relaxed text-gray-500">
+        Prices in USD, billed monthly through Stripe checkout when online payments are enabled on this server. Paid plans renew
+        monthly until cancelled; cancellation takes effect at the end of the current billing period.
       </p>
     </div>
   );
