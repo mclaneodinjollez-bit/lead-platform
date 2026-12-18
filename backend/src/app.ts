@@ -29,6 +29,7 @@ import automationRoutes from './routes/automations';
 import marketplaceRoutes from './routes/marketplace';
 import healthCentreRoutes from './routes/health-centre';
 import aiLabRoutes from './routes/ai-lab';
+import adminRoutes from './routes/admin';
 import integrationEngineRoutes, { integrationEventRouter } from './routes/integration-engine';
 import complianceRoutes from './routes/compliance';
 
@@ -247,6 +248,7 @@ app.use('/api/model-centre', modelCentreRoutes);
 app.use('/api/automations', automationRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 app.use('/api/health-centre', healthCentreRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/ai-lab', aiLabRoutes);
 app.use('/api/integration-engine', integrationEngineRoutes);
 
