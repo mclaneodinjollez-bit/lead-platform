@@ -33,7 +33,6 @@ interface RolePreset {
   defaultName: string;
 }
 
-const MASK = '***encrypted***';
 
 const DEFAULT_COLLECT_FIELDS = [
   { key: 'full_name', label: 'Full name', prompt: 'Could you please tell me your full name?', enabled: true },
@@ -47,16 +46,6 @@ const cardClass = 'w-full max-w-3xl space-y-4 rounded-xl border border-gray-100 
 const primaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-r from-emerald-700 to-emerald-900 px-4 text-sm font-semibold text-white shadow-sm transition-all hover:from-emerald-800 hover:to-emerald-950 disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
 
-const FALLBACK_PROVIDER_PRESETS = [
-  { id: 'groq', label: 'Groq (free tier)', tagline: 'Very fast free inference, no card required (rate-limited). Currently free: Qwen 3.8 27B and GPT-OSS models.', baseUrl: 'https://api.groq.com/openai/v1', defaultModel: 'qwen/qwen3.8-27b', keyLabel: 'Groq API key', signupUrl: 'https://console.groq.com/keys' },
-  { id: 'openrouter', label: 'OpenRouter (free models)', tagline: 'One key, many free models. Defaults to a working $0 model and switches to other free models if it is busy.', baseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'google/gemma-4-26b-a4b-it:free', keyLabel: 'OpenRouter API key', signupUrl: 'https://openrouter.ai/keys' },
-  { id: 'gemini', label: 'Google Gemini (free tier)', tagline: 'Gemini Flash free tier from AI Studio. Note: free-tier prompts may be used by Google to improve its products.', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', defaultModel: 'gemini-3.8-flash', keyLabel: 'Gemini API key', signupUrl: 'https://aistudio.google.com/apikey' },
-  { id: 'ollama', label: 'Ollama (local, free)', tagline: 'Run models on your own machine or VPS: qwen3:8b, qwen2.5:7b, lfm2.5:8b, lfm3:1.7b. On Vercel, use a public tunnel URL instead of localhost.', baseUrl: 'http://localhost:11434/v1', defaultModel: 'qwen3:8b', keyLabel: 'API key (usually blank)', signupUrl: 'https://ollama.com/download' },
-  { id: 'lmstudio', label: 'LM Studio (local, free)', tagline: 'Point at the LM Studio local server on your machine/VPS and type the model you loaded.', baseUrl: 'http://localhost:1234/v1', defaultModel: '', keyLabel: 'API key (usually blank)', signupUrl: 'https://lmstudio.ai' },
-  { id: 'openai', label: 'OpenAI', tagline: 'OpenAI models with your own key.', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini', keyLabel: 'API key', signupUrl: 'https://platform.openai.com/api-keys' },
-  { id: 'dify', label: 'Dify', tagline: 'Chat app hosted in Dify with its own knowledge base.', baseUrl: 'https://api.dify.ai/v1', defaultModel: '', keyLabel: 'Dify app API key', signupUrl: 'https://cloud.dify.ai' },
-  { id: 'custom', label: 'Custom endpoint', tagline: 'Any OpenAI-compatible chat completions endpoint.', baseUrl: '', defaultModel: '', keyLabel: 'API key', signupUrl: null },
-];
 
 const emptyEditor = {
   name: '',
@@ -158,14 +147,7 @@ export default function Assistant() {
   });
   const toggleSection = (id: string) =>
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
-  const [providerTesting, setProviderTesting] = useState(false);
-  const [providerTestResult, setProviderTestResult] = useState<{ ok: boolean; text: string } | null>(null);
-  const [showManualProvider, setShowManualProvider] = useState(false);
   const [aiUsage, setAiUsage] = useState<any>(null);
-
-  const [provider, setProvider] = useState({ ai_provider: 'openai', ai_api_url: '', ai_api_key: '', ai_model: '' });
-  const [providerKeyMasked, setProviderKeyMasked] = useState(false);
-  const [providerPresets, setProviderPresets] = useState<any[]>(FALLBACK_PROVIDER_PRESETS);
   const [platformFreeAvailable, setPlatformFreeAvailable] = useState(false);
   const [optoutText, setOptoutText] = useState('');
   const [voiceReplies, setVoiceReplies] = useState(false);
@@ -190,16 +172,8 @@ export default function Assistant() {
       setAgents(list);
       setRoles(Array.isArray(rolesRes.data) ? rolesRes.data : []);
       const s = settingsRes.data?.settings || {};
-      setProvider({
-        ai_provider: s.ai_provider || 'openai',
-        ai_api_url: s.ai_api_url || '',
-        ai_api_key: '',
-        ai_model: s.ai_model || '',
-      });
-      if (providersRes?.data?.presets?.length) setProviderPresets(providersRes.data.presets);
       setPlatformFreeAvailable(Boolean(providersRes?.data?.platformFree?.available));
       if (usageRes?.data) setAiUsage(usageRes.data);
-      setProviderKeyMasked(s.ai_api_key === MASK);
       setOptoutText(Array.isArray(s.optout_keywords) ? s.optout_keywords.join(', ') : '');
       setVoiceReplies(Boolean(s.bot_voice_replies));
       setCollectFields(
@@ -325,69 +299,6 @@ export default function Assistant() {
     }
   };
 
-  const selectedPreset =
-    providerPresets.find((p: any) => p.id === provider.ai_provider) || providerPresets[0] || null;
-
-  const applyProviderPreset = (presetId: string) => {
-    const preset = providerPresets.find((p: any) => p.id === presetId);
-    setProvider((prev) => ({
-      ...prev,
-      ai_provider: presetId,
-      ai_api_url: preset?.baseUrl ? preset.baseUrl : prev.ai_api_url,
-      ai_model: preset?.defaultModel ? preset.defaultModel : prev.ai_model,
-    }));
-  };
-
-  const testProviderConnection = async () => {
-    if (providerTesting) return;
-    setProviderTesting(true);
-    setProviderTestResult(null);
-    try {
-      const res = await api.post('/settings/ai/test-provider', {
-        provider: provider.ai_provider,
-        apiKey: provider.ai_api_key || undefined,
-        baseUrl: provider.ai_api_url || undefined,
-        model: provider.ai_model || undefined,
-      });
-      const latency = Number(res.data?.latencyMs ?? res.data?.latency_ms ?? 0);
-      setProviderTestResult({
-        ok: true,
-        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}” in ${latency} ms.${provider.ai_api_key ? ' Tap Save provider to keep this key.' : ' Automatic fallback is on.'}`,
-      });
-    } catch (err: any) {
-      setProviderTestResult({
-        ok: false,
-        text: err.response?.data?.error || 'Connection test failed. Check the key, URL and model.',
-      });
-    } finally {
-      setProviderTesting(false);
-    }
-  };
-
-  const saveProvider = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy('provider');
-    setError('');
-    setNotice('');
-    try {
-      const payload: any = {
-        ai_provider: provider.ai_provider,
-        ai_api_url: provider.ai_api_url || '',
-        ai_model: provider.ai_model || '',
-      };
-      if (provider.ai_api_key && provider.ai_api_key !== MASK) payload.ai_api_key = provider.ai_api_key;
-      const res = await api.put('/settings/config', payload);
-      setProviderKeyMasked(res.data?.ai_api_key === MASK);
-      setProvider((p) => ({ ...p, ai_api_key: '' }));
-      setNotice('AI provider saved.');
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Could not save the AI provider.');
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const saveOptout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -498,7 +409,7 @@ export default function Assistant() {
     } catch (err: any) {
       setTestMessages((prev) => [
         ...prev,
-        { role: 'assistant', text: err.response?.data?.error || 'Test failed. Check the AI provider connection above.' },
+        { role: 'assistant', text: err.response?.data?.error || 'Test failed. Check the AI provider in the Model Centre.' },
       ]);
     } finally {
       setTestBusy(false);
@@ -554,9 +465,7 @@ export default function Assistant() {
               <p className="mt-1 text-xs text-gray-600">
                 {platformFreeAvailable
                   ? 'Free AI is on · auto fallback. Test it below — no setup needed.'
-                  : providerKeyMasked
-                    ? `${selectedPreset?.label || 'Provider'} · key saved. Test it below.`
-                    : 'AI not connected yet. Open “AI provider connection” to add a key or use free AI.'}
+                  : 'AI not connected yet. Configure a provider in the Model Centre (company admin portal).'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -739,22 +648,19 @@ export default function Assistant() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="agent-model" className={labelClass}>Model override (optional)</label>
-                <input id="agent-model" value={editor.model} disabled={!canEdit} maxLength={100} onChange={(e) => set({ model: e.target.value })} className={inputClass} placeholder="gpt-4o-mini" />
+                <label htmlFor="agent-temp" className={labelClass}>Temperature</label>
+                <input id="agent-temp" type="number" step="0.1" min="0" max="2" value={editor.temperature} disabled={!canEdit} onChange={(e) => set({ temperature: parseFloat(e.target.value) })} className={inputClass} />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="agent-temp" className={labelClass}>Temperature</label>
-                  <input id="agent-temp" type="number" step="0.1" min="0" max="2" value={editor.temperature} disabled={!canEdit} onChange={(e) => set({ temperature: parseFloat(e.target.value) })} className={inputClass} />
-                </div>
-                <div>
-                  <label htmlFor="agent-tokens" className={labelClass}>Max tokens</label>
-                  <input id="agent-tokens" type="number" min="50" max="4000" value={editor.maxTokens} disabled={!canEdit} onChange={(e) => set({ maxTokens: parseInt(e.target.value, 10) })} className={inputClass} />
-                </div>
+              <div>
+                <label htmlFor="agent-tokens" className={labelClass}>Max tokens</label>
+                <input id="agent-tokens" type="number" min="50" max="4000" value={editor.maxTokens} disabled={!canEdit} onChange={(e) => set({ maxTokens: parseInt(e.target.value, 10) })} className={inputClass} />
               </div>
             </div>
+            <p className="text-xs text-gray-500">
+              AI model and provider are managed in the company admin portal (Model Centre). The agent uses the workspace default model.
+            </p>
 
             <label className="flex items-start gap-2.5 text-sm text-gray-700">
               <input
@@ -944,180 +850,26 @@ export default function Assistant() {
           )}
         </form>
 
-        {/* Provider connection */}
-        <form onSubmit={saveProvider} className={cardClass}>
-          <SectionHeader
-            title="AI provider connection"
-            subtitle="No setup needed — Halo picks the fastest working free AI and switches to the next one automatically if a model is slow or busy. Add your own key only if you want to."
-            summary={{
-              text: providerKeyMasked
-                ? `${selectedPreset?.label || 'Provider'} · Key saved`
-                : platformFreeAvailable
-                  ? 'Free AI on · auto fallback'
-                  : provider.ai_provider === 'ollama' || provider.ai_provider === 'lmstudio'
-                    ? 'Local · no key needed'
-                    : 'Not connected',
-              active: Boolean(providerKeyMasked || platformFreeAvailable || provider.ai_provider === 'ollama' || provider.ai_provider === 'lmstudio'),
-            }}
-            open={Boolean(openSections.provider)}
-            onToggle={() => toggleSection('provider')}
-          />
-          {openSections.provider && (
-            <>
-          <p className="-mt-2 text-sm text-gray-500">
-            Every agent gets an AI brain automatically. Free hosted models (Groq, OpenRouter, Gemini) and local
-            runtimes (Ollama, LM Studio) work with no paid key — you do not need to configure anything.
+        {/* AI provider configuration moved to the company admin portal (Model Centre) */}
+        <section className={cardClass} aria-label="AI provider">
+          <h2 className="text-base font-semibold text-gray-900">AI provider</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Free AI is on by default and switches between working free models automatically. AI provider keys, model
+            choice and connection tests are managed in the company admin portal (Model Centre) — not here.
           </p>
           {platformFreeAvailable && (
-            <p className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
+            <p className="mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
               <ShieldCheck size={15} className="mt-0.5 shrink-0" />
-              <span>
-                Free AI is on. Halo picks the fastest working free model and switches to another one automatically when
-                a model is slow, busy or out of quota. You can chat right away. Adding your own key below is optional.
-              </span>
+              <span>Free AI is on · auto fallback. You can chat right away.</span>
             </p>
           )}
           {aiUsage && (
-            <p className="break-words text-xs text-gray-500">
+            <p className="mt-2 break-words text-xs text-gray-500">
               Platform free AI today: <strong className="text-gray-700">{aiUsage.requests} requests</strong> ·{' '}
-              {Number(aiUsage.inputTokens || 0).toLocaleString()} in / {Number(aiUsage.outputTokens || 0).toLocaleString()} out tokens
-              {aiUsage.limit > 0 ? ` · limit ${aiUsage.limit.toLocaleString()}/day for free tier` : ' · no daily limit set'}.
-              Your own key (below) is never capped.
+              {Number(aiUsage.inputTokens || 0).toLocaleString()} in / {Number(aiUsage.outputTokens || 0).toLocaleString()} out tokens.
             </p>
           )}
-          {platformFreeAvailable && !showManualProvider && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={testProviderConnection}
-                disabled={providerTesting}
-                className={secondaryButton}
-              >
-                <ShieldCheck size={15} className="shrink-0 text-emerald-600" />
-                {providerTesting ? 'Testing...' : 'Test free AI'}
-              </button>
-              {canEdit && (
-                <button type="button" onClick={() => setShowManualProvider(true)} className={secondaryButton}>
-                  Use my own AI key (optional)
-                </button>
-              )}
-            </div>
-          )}
-          {platformFreeAvailable && !showManualProvider && providerTestResult && (
-            <p
-              role={providerTestResult.ok ? 'status' : 'alert'}
-              className={`flex items-start gap-1.5 rounded-xl p-3 text-sm ${
-                providerTestResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-emerald-50 text-emerald-700'
-              }`}
-            >
-              {providerTestResult.ok ? (
-                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-              ) : (
-                <XCircle size={15} className="mt-0.5 shrink-0" />
-              )}
-              <span className="min-w-0 break-words">{providerTestResult.text}</span>
-            </p>
-          )}
-          {(!platformFreeAvailable || showManualProvider) && (
-          <>
-          {platformFreeAvailable && showManualProvider && (
-            <button type="button" onClick={() => setShowManualProvider(false)} className={secondaryButton}>
-              Hide manual setup
-            </button>
-          )}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="provider-type" className={labelClass}>Provider</label>
-              <select id="provider-type" value={provider.ai_provider} disabled={!canEdit} onChange={(e) => applyProviderPreset(e.target.value)} className={inputClass}>
-                {providerPresets.map((preset: any) => (
-                  <option key={preset.id} value={preset.id}>{preset.label}</option>
-                ))}
-                {!providerPresets.some((p: any) => p.id === provider.ai_provider) && (
-                  <option value={provider.ai_provider}>{provider.ai_provider}</option>
-                )}
-              </select>
-              {selectedPreset?.tagline && (
-                <p className="mt-1 break-words text-xs leading-relaxed text-gray-500">
-                  {selectedPreset.tagline}
-                  {selectedPreset.signupUrl && (
-                    <>
-                      {' '}
-                      <a href={selectedPreset.signupUrl} target="_blank" rel="noreferrer" className="font-semibold text-emerald-700 hover:underline">
-                        Get a free key
-                      </a>
-                    </>
-                  )}
-                </p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="provider-model" className={labelClass}>Model</label>
-              <input
-                id="provider-model"
-                value={provider.ai_model}
-                disabled={!canEdit}
-                onChange={(e) => setProvider({ ...provider, ai_model: e.target.value })}
-                className={inputClass}
-                placeholder={selectedPreset?.defaultModel || 'Model name'}
-              />
-              <p className="mt-1 text-xs text-gray-500">Leave blank to use this provider's default free model.</p>
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="provider-url" className={labelClass}>API URL</label>
-              <input id="provider-url" value={provider.ai_api_url} disabled={!canEdit} onChange={(e) => setProvider({ ...provider, ai_api_url: e.target.value })} className={inputClass} placeholder="https://api.openai.com/v1" />
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="provider-key" className={labelClass}>{selectedPreset?.keyLabel || 'API Key'}</label>
-              <input
-                id="provider-key"
-                type="password"
-                autoComplete="new-password"
-                value={provider.ai_api_key}
-                disabled={!canEdit}
-                onChange={(e) => setProvider({ ...provider, ai_api_key: e.target.value })}
-                className={inputClass}
-                placeholder={providerKeyMasked ? 'Saved. Leave blank to keep it.' : 'Enter API key'}
-              />
-              {providerKeyMasked && <p className="mt-1 text-xs text-gray-500">A key is already saved encrypted. Type a new one only to replace it.</p>}
-            </div>
-          </div>
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="submit" disabled={Boolean(busy)} className={primaryButton}>
-                <Save size={15} className="shrink-0" />
-                {busy === 'provider' ? 'Saving...' : 'Save provider'}
-              </button>
-              <button
-                type="button"
-                onClick={testProviderConnection}
-                disabled={providerTesting || Boolean(busy)}
-                className={secondaryButton}
-              >
-                <ShieldCheck size={15} className="shrink-0 text-emerald-600" />
-                {providerTesting ? 'Testing...' : 'Test connection'}
-              </button>
-            </div>
-          )}
-          {providerTestResult && (
-            <p
-              role={providerTestResult.ok ? 'status' : 'alert'}
-              className={`flex items-start gap-1.5 rounded-xl p-3 text-sm ${
-                providerTestResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-emerald-50 text-emerald-700'
-              }`}
-            >
-              {providerTestResult.ok ? (
-                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
-              ) : (
-                <XCircle size={15} className="mt-0.5 shrink-0" />
-              )}
-              <span className="min-w-0 break-words">{providerTestResult.text}</span>
-            </p>
-          )}
-          </>
-          )}
-            </>
-          )}
-        </form>
+        </section>
 
         {/* Safeguards */}
         <form onSubmit={saveOptout} className={cardClass}>

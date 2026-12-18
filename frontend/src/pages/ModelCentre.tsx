@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Coins, Gauge, RefreshCw, Route, Save, Server } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Coins, Gauge, RefreshCw, Route, Save, Server, ShieldCheck, XCircle } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -116,17 +116,37 @@ export default function ModelCentre() {
   const [priceDraft, setPriceDraft] = useState({ model: '', provider: '', input_per_1m: '', output_per_1m: '' });
   const [savingPrice, setSavingPrice] = useState(false);
 
+  const [provider, setProvider] = useState({ ai_provider: 'openai', ai_api_url: '', ai_api_key: '', ai_model: '' });
+  const [providerKeyMasked, setProviderKeyMasked] = useState(false);
+  const [providerPresets, setProviderPresets] = useState<any[]>([]);
+  const [platformFreeAvailable, setPlatformFreeAvailable] = useState(false);
+  const [providerTesting, setProviderTesting] = useState(false);
+  const [providerTestResult, setProviderTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [savingProvider, setSavingProvider] = useState(false);
+
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const [centre, recent] = await Promise.all([
+      const [centre, recent, settingsRes, providersRes] = await Promise.all([
         api.get('/model-centre'),
         api.get('/model-centre/usage/recent?limit=40').catch(() => ({ data: { events: [] } })),
+        api.get('/settings').catch(() => null),
+        api.get('/settings/ai-providers').catch(() => null),
       ]);
       const d = centre.data as ModelCentreData;
       setData(d);
       setEvents(Array.isArray(recent.data?.events) ? recent.data.events : []);
+      const s = settingsRes?.data?.settings || {};
+      setProvider({
+        ai_provider: s.ai_provider || 'openai',
+        ai_api_url: s.ai_api_url || '',
+        ai_api_key: '',
+        ai_model: s.ai_model || '',
+      });
+      setProviderKeyMasked(s.ai_api_key === '***encrypted***');
+      if (providersRes?.data?.presets?.length) setProviderPresets(providersRes.data.presets);
+      setPlatformFreeAvailable(Boolean(providersRes?.data?.platformFree?.available));
       const b = d.summary?.budget || emptySummary.budget;
       setBudgetInput(b.hasBudget && b.budgetUsd !== null ? String(b.budgetUsd) : '');
       setThresholdInput(String(b.alertThresholdPct ?? 80));
@@ -236,6 +256,68 @@ export default function ModelCentre() {
       setError(e.response?.data?.error || 'Could not save the model price.');
     } finally {
       setSavingPrice(false);
+    }
+  };
+
+  const selectedPreset = providerPresets.find((p: any) => p.id === provider.ai_provider) || providerPresets[0] || null;
+
+  const applyProviderPreset = (presetId: string) => {
+    const preset = providerPresets.find((p: any) => p.id === presetId);
+    setProvider((prev) => ({
+      ...prev,
+      ai_provider: presetId,
+      ai_api_url: preset?.baseUrl ? preset.baseUrl : prev.ai_api_url,
+      ai_model: preset?.defaultModel ? preset.defaultModel : prev.ai_model,
+    }));
+  };
+
+  const testProviderConnection = async () => {
+    if (providerTesting) return;
+    setProviderTesting(true);
+    setProviderTestResult(null);
+    try {
+      const res = await api.post('/settings/ai/test-provider', {
+        provider: provider.ai_provider,
+        apiKey: provider.ai_api_key || undefined,
+        baseUrl: provider.ai_api_url || undefined,
+        model: provider.ai_model || undefined,
+      });
+      const latency = Number(res.data?.latencyMs ?? res.data?.latency_ms ?? 0);
+      setProviderTestResult({
+        ok: true,
+        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}” in ${latency} ms.`,
+      });
+    } catch (err: any) {
+      setProviderTestResult({
+        ok: false,
+        text: err.response?.data?.error || 'Connection test failed. Check the key, URL and model.',
+      });
+    } finally {
+      setProviderTesting(false);
+    }
+  };
+
+  const saveProvider = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingProvider) return;
+    setSavingProvider(true);
+    setError('');
+    setNotice('');
+    try {
+      const payload: any = {
+        ai_provider: provider.ai_provider,
+        ai_api_url: provider.ai_api_url || '',
+        ai_model: provider.ai_model || '',
+      };
+      if (provider.ai_api_key && provider.ai_api_key !== '***encrypted***') payload.ai_api_key = provider.ai_api_key;
+      const res = await api.put('/settings/config', payload);
+      setProviderKeyMasked(res.data?.ai_api_key === '***encrypted***');
+      setProvider((p) => ({ ...p, ai_api_key: '' }));
+      setNotice('AI provider saved.');
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Could not save the AI provider.');
+    } finally {
+      setSavingProvider(false);
     }
   };
 
@@ -455,6 +537,108 @@ export default function ModelCentre() {
               </div>
             </Card>
           </div>
+
+          {/* AI provider connection (admin) */}
+          <Card title="AI provider connection (company admin)">
+            <p className="mb-3 text-xs text-slate-500">
+              Free AI works with no setup. Add your own key only if you want to use a specific provider or model. Keys are encrypted and saved per workspace.
+            </p>
+            {platformFreeAvailable && (
+              <p className="mb-3 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
+                <ShieldCheck size={15} className="mt-0.5 shrink-0" />
+                <span>Free AI is on · auto fallback. You can chat right away.</span>
+              </p>
+            )}
+            <form onSubmit={saveProvider} className="space-y-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="mc-provider-type" className={labelClass}>Provider</label>
+                  <select id="mc-provider-type" value={provider.ai_provider} disabled={!canEdit} onChange={(e) => applyProviderPreset(e.target.value)} className={inputClass}>
+                    {providerPresets.map((preset: any) => (
+                      <option key={preset.id} value={preset.id}>{preset.label}</option>
+                    ))}
+                    {!providerPresets.some((p: any) => p.id === provider.ai_provider) && (
+                      <option value={provider.ai_provider}>{provider.ai_provider}</option>
+                    )}
+                  </select>
+                  {selectedPreset?.tagline && (
+                    <p className="mt-1 break-words text-xs leading-relaxed text-slate-500">
+                      {selectedPreset.tagline}
+                      {selectedPreset.signupUrl && (
+                        <>
+                          {' '}
+                          <a href={selectedPreset.signupUrl} target="_blank" rel="noreferrer" className="font-semibold text-emerald-700 hover:underline">
+                            Get a free key
+                          </a>
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="mc-provider-model" className={labelClass}>Model</label>
+                  <input
+                    id="mc-provider-model"
+                    value={provider.ai_model}
+                    disabled={!canEdit}
+                    onChange={(e) => setProvider({ ...provider, ai_model: e.target.value })}
+                    className={inputClass}
+                    placeholder={selectedPreset?.defaultModel || 'Model name'}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">Leave blank to use this provider's default free model.</p>
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="mc-provider-url" className={labelClass}>API URL</label>
+                  <input id="mc-provider-url" value={provider.ai_api_url} disabled={!canEdit} onChange={(e) => setProvider({ ...provider, ai_api_url: e.target.value })} className={inputClass} placeholder="https://api.openai.com/v1" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="mc-provider-key" className={labelClass}>{selectedPreset?.keyLabel || 'API Key'}</label>
+                  <input
+                    id="mc-provider-key"
+                    type="password"
+                    autoComplete="new-password"
+                    value={provider.ai_api_key}
+                    disabled={!canEdit}
+                    onChange={(e) => setProvider({ ...provider, ai_api_key: e.target.value })}
+                    className={inputClass}
+                    placeholder={providerKeyMasked ? 'Saved. Leave blank to keep it.' : 'Enter API key'}
+                  />
+                  {providerKeyMasked && <p className="mt-1 text-xs text-slate-500">A key is already saved encrypted. Type a new one only to replace it.</p>}
+                </div>
+              </div>
+              {canEdit && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="submit" disabled={savingProvider} className={primaryButton}>
+                    <Save size={15} /> {savingProvider ? 'Saving...' : 'Save provider'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={testProviderConnection}
+                    disabled={providerTesting || savingProvider}
+                    className={secondaryButton}
+                  >
+                    <ShieldCheck size={15} className="shrink-0 text-emerald-600" />
+                    {providerTesting ? 'Testing...' : 'Test connection'}
+                  </button>
+                </div>
+              )}
+              {providerTestResult && (
+                <p
+                  role={providerTestResult.ok ? 'status' : 'alert'}
+                  className={`flex items-start gap-1.5 rounded-xl p-3 text-sm ${
+                    providerTestResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  {providerTestResult.ok ? (
+                    <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+                  ) : (
+                    <XCircle size={15} className="mt-0.5 shrink-0" />
+                  )}
+                  <span className="min-w-0 break-words">{providerTestResult.text}</span>
+                </p>
+              )}
+            </form>
+          </Card>
 
           {/* Provider use, last 24h */}
           <Card title="Providers · last 24 hours">
