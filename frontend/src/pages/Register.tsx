@@ -49,7 +49,7 @@ export default function Register() {
   const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
   return (
-    <AuthShell>
+    <AuthShell googleAuth={googleAuth}>
       <div className="mb-6 text-center">
         <h1 className="halo-display text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
           {needsSetup ? 'Create your Halo Halo' : 'Create your workspace'}

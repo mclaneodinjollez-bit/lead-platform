@@ -47,7 +47,7 @@ export default function Login() {
   const inputClass = 'w-full rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
 
   return (
-    <AuthShell>
+    <AuthShell googleAuth={googleAuth}>
       <div className="mb-6 text-center">
         <h1 className="halo-display text-2xl font-extrabold tracking-tight text-gray-900">Welcome back</h1>
         <p className="mt-1.5 text-sm text-gray-500">

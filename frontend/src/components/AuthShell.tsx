@@ -6,6 +6,7 @@ import { MessageSquare } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
+  googleAuth?: boolean;
 }
 
 const chips = [
@@ -42,7 +43,7 @@ const chips = [
 // Minimal, calm auth shell: soft rose wash, brand header, one white card.
 // Floating channel chips (real WhatsApp/Gmail glyphs) add life on desktop
 // without cluttering the form.
-export default function AuthShell({ children }: Props) {
+export default function AuthShell({ children, googleAuth = false }: Props) {
   return (
     <div
       className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10"
@@ -80,7 +81,7 @@ export default function AuthShell({ children }: Props) {
         </div>
 
         <p className="mt-5 text-center text-xs text-emerald-900/60">
-          Sign in with email or Google
+          {googleAuth ? 'Sign in with email or Google' : 'Sign in with email'}
           <span className="mx-2">·</span>
           <Link to="/privacy" className="font-semibold text-emerald-600 hover:underline">Privacy</Link>
           <span className="mx-1.5">·</span>
