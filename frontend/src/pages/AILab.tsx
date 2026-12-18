@@ -462,7 +462,7 @@ export default function AILab() {
               }
             >
               <p className="text-xs text-slate-500">
-                {activeRun.provider || '—'} · {activeRun.model || '—'} · {activeRun.latency_ms} ms · {formatUsd(activeRun.cost_usd)} · {formatDate(activeRun.created_at)}
+                Answered by {activeRun.provider || '—'} · {activeRun.model || '—'} · {activeRun.latency_ms} ms · {formatUsd(activeRun.cost_usd)} · {formatDate(activeRun.created_at)}
               </p>
               {activeRun.notes && <p className="mt-2 text-sm text-slate-700">{activeRun.notes}</p>}
               <div className="mt-3">
@@ -497,7 +497,7 @@ export default function AILab() {
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium text-slate-900">{r.case_name || 'Eval case'}</span>
                         <span className="text-xs text-slate-500">
-                          {r.provider || '—'} · {r.model || '—'} · {r.latency_ms} ms · {formatUsd(r.cost_usd)} · {formatDate(r.created_at)}
+                          Answered by {r.provider || '—'} · {r.model || '—'} · {r.latency_ms} ms · {formatUsd(r.cost_usd)} · {formatDate(r.created_at)}
                         </span>
                         {r.notes && <span className="mt-0.5 block line-clamp-1 text-xs text-slate-600">{r.notes}</span>}
                       </span>

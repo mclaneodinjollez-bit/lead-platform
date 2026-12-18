@@ -28,6 +28,8 @@ export interface AIResponseOptions {
   settings: any;
   // Extra instruction for a specific situation, e.g. the lead is still in onboarding.
   extraInstruction?: string;
+  // Optional callback receiving which provider/model answered and how long it took.
+  onResult?: (meta: { provider: string | null; model: string | null; latencyMs: number }) => void;
 }
 
 function historyRole(direction: string): 'user' | 'assistant' {
@@ -511,17 +513,26 @@ export async function getAiUsageToday(tenantId: string): Promise<{ requests: num
 export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   const { settings } = opts;
   const fallback = fallbackReply(opts.userMessage);
+  const startedAt = Date.now();
+  const finishFallback = () => {
+    try {
+      opts.onResult?.({ provider: null, model: null, latencyMs: Date.now() - startedAt });
+    } catch {
+      // ignore callback errors
+    }
+    return fallback;
+  };
 
   // Stage 3 budget guard: a hard-stopped workspace makes no provider call.
   const budget = await checkBudget(opts.tenantId).catch(() => ({ allowed: true }));
   if (!budget.allowed) {
-    return fallback;
+    return finishFallback();
   }
 
   // Stage 10 plan quota guard (monthly AI calls, cached briefly).
   const quotaOk = await checkAiQuota(opts.tenantId).catch(() => true);
   if (!quotaOk) {
-    return fallback;
+    return finishFallback();
   }
 
   // Apply the tenant routing policy to the provider chain (filter/re-order only),
@@ -541,7 +552,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   }
 
   if (chain.length === 0) {
-    return fallback;
+    return finishFallback();
   }
 
   let context: string;
@@ -550,7 +561,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
     ({ context, history } = await buildLeadContext(opts));
   } catch (err: any) {
     console.error('AI context error:', err?.message || err);
-    return fallback;
+    return finishFallback();
   }
 
   const systemPrompt = settings.ai_system_prompt || DEFAULT_SYSTEM_PROMPT;
@@ -569,7 +580,6 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
 
   const OpenAI = (await import('openai')).default;
   let lastError: any = null;
-  const startedAt = Date.now();
   const promptEstimate =
     estimateTokens(systemPrompt) +
     estimateTokens(extras) +
@@ -600,6 +610,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
         if (answer && answer.trim()) {
           recordAiSuccess(candidate, Date.now() - attemptStart);
           const cleaned = cleanAssistantReply(answer);
+          try { opts.onResult?.({ provider: candidate.provider, model: candidate.model, latencyMs: Date.now() - startedAt }); } catch {}
           void recordAiUsage(opts.tenantId, promptEstimate, estimateTokens(cleaned));
           void recordUsageEvent({
             tenantId: opts.tenantId,
@@ -638,6 +649,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
       if (content && content.trim()) {
         recordAiSuccess(candidate, Date.now() - attemptStart);
         const cleaned = cleanAssistantReply(content);
+        try { opts.onResult?.({ provider: candidate.provider, model: candidate.model, latencyMs: Date.now() - startedAt }); } catch {}
         const usage: any = (result as any).usage || {};
         const tokensIn = Number(usage.prompt_tokens || promptEstimate);
         const tokensOut = Number(usage.completion_tokens || estimateTokens(cleaned));
@@ -682,7 +694,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
   }
 
   console.error('All AI providers in the chain failed:', lastError?.response?.data?.message || lastError?.message || lastError);
-  return fallback;
+  return finishFallback();
 }
 
 // Verify one AI provider/key combination with a tiny chat request.
@@ -690,7 +702,8 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
 export async function testAiProvider(
   input: { provider?: string; apiKey?: string; baseUrl?: string; model?: string },
   settings: any
-): Promise<{ provider: string; model: string; reply: string }> {
+): Promise<{ provider: string; model: string; reply: string; latencyMs: number; latency_ms: number }> {
+  const startedAt = Date.now();
   const inputKey = String(input.apiKey || '').trim();
   const inputProvider = String(input.provider || '').trim();
   const inputBaseUrl = String(input.baseUrl || '').trim();
@@ -761,7 +774,8 @@ export async function testAiProvider(
         continue;
       }
       recordAiSuccess(candidate);
-      return { provider: candidate.provider, model: candidate.model, reply: content.slice(0, 120) };
+      const latencyMs = Date.now() - startedAt;
+      return { provider: candidate.provider, model: candidate.model, reply: content.slice(0, 120), latencyMs, latency_ms: latencyMs };
     } catch (err: any) {
       lastError = err;
       recordAiFailure(candidate);

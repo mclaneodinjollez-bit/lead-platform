@@ -343,14 +343,16 @@ router.post('/ai/test', requireRole('admin', 'sales_manager'), async (req: AuthR
     const tenantId = (req as any).tenantId;
     const settings = await getTenantSettings(tenantId);
     if (!settings) return res.status(400).json({ error: 'Save your AI settings first, then test.' });
+    let meta: { provider: string | null; model: string | null; latencyMs: number } = { provider: null, model: null, latencyMs: 0 };
     const reply = await getAIResponse({
       tenantId,
       lead: { id: 'test-chat', full_name: 'Test Visitor', status: 'qualified' },
       conversationId: null,
       userMessage: parsed.data.message,
       settings,
+      onResult: (m) => { meta = m; },
     });
-    return res.json({ reply });
+    return res.json({ reply, provider: meta.provider, model: meta.model, latencyMs: meta.latencyMs, latency_ms: meta.latencyMs });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'The test chat failed.' });
   }

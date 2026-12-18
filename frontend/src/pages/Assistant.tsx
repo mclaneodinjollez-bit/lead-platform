@@ -173,7 +173,7 @@ export default function Assistant() {
   const [botRules, setBotRules] = useState<any[]>([]);
   const [newCustomLabel, setNewCustomLabel] = useState('');
 
-  const [testMessages, setTestMessages] = useState<{ role: 'user' | 'assistant'; text: string }[]>([]);
+  const [testMessages, setTestMessages] = useState<{ role: 'user' | 'assistant'; text: string; provider?: string | null; model?: string | null; latencyMs?: number }[]>([]);
   const [testInput, setTestInput] = useState('');
   const [testBusy, setTestBusy] = useState(false);
 
@@ -349,9 +349,10 @@ export default function Assistant() {
         baseUrl: provider.ai_api_url || undefined,
         model: provider.ai_model || undefined,
       });
+      const latency = Number(res.data?.latencyMs ?? res.data?.latency_ms ?? 0);
       setProviderTestResult({
         ok: true,
-        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}”.${provider.ai_api_key ? ' Tap Save provider to keep this key.' : ' Automatic fallback is on.'}`,
+        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}” in ${latency} ms.${provider.ai_api_key ? ' Tap Save provider to keep this key.' : ' Automatic fallback is on.'}`,
       });
     } catch (err: any) {
       setProviderTestResult({
@@ -484,7 +485,16 @@ export default function Assistant() {
     setTestMessages((prev) => [...prev, { role: 'user', text: message }]);
     try {
       const res = await api.post('/settings/ai/test', { message });
-      setTestMessages((prev) => [...prev, { role: 'assistant', text: String(res.data?.reply || 'No reply returned.') }]);
+      setTestMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          text: String(res.data?.reply || 'No reply returned.'),
+          provider: res.data?.provider ?? null,
+          model: res.data?.model ?? null,
+          latencyMs: Number(res.data?.latencyMs ?? res.data?.latency_ms ?? 0),
+        },
+      ]);
     } catch (err: any) {
       setTestMessages((prev) => [
         ...prev,
@@ -1132,6 +1142,11 @@ export default function Assistant() {
                 <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm ${msg.role === 'user' ? 'rounded-br-sm bg-emerald-600 text-white' : 'rounded-bl-sm border border-gray-200 bg-white text-gray-800'}`}>
                     {msg.text}
+                    {msg.role === 'assistant' && (msg.provider || msg.model) && (
+                      <p className="mt-1 text-[11px] text-gray-500">
+                        Answered by {msg.provider || '—'} · {msg.model || '—'}{msg.latencyMs ? ` · ${msg.latencyMs} ms` : ''}
+                      </p>
+                    )}
                   </div>
                 </div>
               ))}
