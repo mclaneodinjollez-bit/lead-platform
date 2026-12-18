@@ -120,7 +120,7 @@ export default function Settings() {
 
   const readinessRows = readiness
     ? [
-        { label: 'Google sign-in', enabled: readiness.googleAuth || Boolean(readiness.firebaseProject), hint: 'Firebase is wired in (project halo-halo-b40cb; web key embedded, override with VITE_FIREBASE_API_KEY). Make sure lead-platform-one.vercel.app is listed under Firebase Console → Authentication → Settings → Authorized domains. OAuth alternative: GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET with redirect URIs /api/auth/google/callback and /api/integrations/email/oauth/google/callback.' },
+        { label: 'Google sign-in', enabled: Boolean(readiness.googleAuth), hint: 'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel env, then redeploy. Add /api/auth/google/callback on your public BASE_URL as an authorized redirect URI in Google Cloud Console. The Google button stays hidden until this is set.' },
         { label: 'Stripe payments', enabled: readiness.stripePayments, hint: 'Set STRIPE_SECRET_KEY in Vercel env. Subscription checkout activates immediately.' },
         { label: 'Stripe webhook', enabled: readiness.stripeWebhook, hint: 'Add endpoint /api/subscription/webhook in Stripe with STRIPE_WEBHOOK_SECRET so paid plans activate automatically.' },
         { label: 'Platform email (password reset & verification)', enabled: readiness.platformSmtp, hint: 'Set SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM_EMAIL in Vercel env — or connect a mailbox per workspace in Integrations.' },

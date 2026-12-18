@@ -12,6 +12,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [googleAuth, setGoogleAuth] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -19,8 +20,14 @@ export default function Login() {
 
   useEffect(() => {
     api.get('/auth/setup-status')
-      .then((res) => setNeedsSetup(Boolean(res.data?.needsSetup)))
-      .catch(() => setNeedsSetup(false));
+      .then((res) => {
+        setNeedsSetup(Boolean(res.data?.needsSetup));
+        setGoogleAuth(Boolean(res.data?.googleAuth));
+      })
+      .catch(() => {
+        setNeedsSetup(false);
+        setGoogleAuth(false);
+      });
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -59,13 +66,17 @@ export default function Login() {
         </div>
       )}
 
-      <GoogleButton mode="login" onError={(m) => setError(m)} onSuccess={() => navigate('/')} />
+      {googleAuth && (
+        <>
+          <GoogleButton mode="login" onError={(m) => setError(m)} onSuccess={() => navigate('/')} />
 
-      <div className="my-5 flex items-center gap-3 text-xs text-gray-500">
-        <span className="h-px flex-1 bg-gray-200" />
-        or continue with email
-        <span className="h-px flex-1 bg-gray-200" />
-      </div>
+          <div className="my-5 flex items-center gap-3 text-xs text-gray-500">
+            <span className="h-px flex-1 bg-gray-200" />
+            or continue with email
+            <span className="h-px flex-1 bg-gray-200" />
+          </div>
+        </>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>

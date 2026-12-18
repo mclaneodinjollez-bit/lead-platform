@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { firebaseConfigured, signInWithGoogleFirebase, completeGoogleRedirect } from '../services/firebaseAuth';
 
 interface Props {
   mode: 'login' | 'register';
@@ -20,44 +19,24 @@ function GoogleIcon() {
   );
 }
 
-function friendlyFirebaseError(err: any): string {
-  const code = String(err?.code || '');
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Google sign-in window was closed. Try again when you are ready.';
-  }
-  if (code === 'auth/popup-blocked') {
-    return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
-  }
-  if (code === 'auth/unauthorized-domain') {
-    return 'This domain is not authorized in Firebase yet. Add it under Firebase Console → Authentication → Settings → Authorized domains.';
-  }
-  if (code === 'auth/account-exists-with-different-credential') {
-    return 'An account with this email already exists with a different sign-in method. Sign in with your password instead.';
-  }
-  return err?.response?.data?.error || err?.message || 'Google sign-in failed. Please try again.';
-}
-
-// "Continue with Google" — Firebase popup sign-in (preferred), falling back
-// to the backend OAuth popup when Firebase is not configured but Google
-// OAuth keys are. Always visible; shows a helpful caption until activated.
+// "Continue with Google" — backend OAuth popup.
+// The button only shows when the server says Google sign-in is configured
+// (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set). When it is off,
+// nothing is rendered, so users never see a button that cannot finish.
 export default function GoogleButton({ mode, onError, onSuccess }: Props) {
   const { loginWithToken } = useAuth();
-  const [oauthConfigured, setOauthConfigured] = useState<boolean | null>(null);
+  const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (firebaseConfigured) {
-      setOauthConfigured(true);
-      return;
-    }
     let alive = true;
     api
-      .get('/auth/oauth-status')
+      .get('/auth/setup-status')
       .then((res) => {
-        if (alive) setOauthConfigured(Boolean(res.data?.google));
+        if (alive) setEnabled(Boolean(res.data?.googleAuth));
       })
       .catch(() => {
-        if (alive) setOauthConfigured(false);
+        if (alive) setEnabled(false);
       });
     return () => {
       alive = false;
@@ -80,63 +59,10 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
     return () => window.removeEventListener('message', onMessage);
   }, [loginWithToken, onError, onSuccess]);
 
-  // Finish a full-page redirect sign-in (used when pop-ups are blocked). The
-  // browser returns to this screen, so the token has to be picked up here.
-  useEffect(() => {
-    if (!firebaseConfigured) return;
-    let alive = true;
-    (async () => {
-      const result = await completeGoogleRedirect();
-      if (!alive || !result) return;
-      setBusy(true);
-      try {
-        const res = await api.post('/auth/firebase', { idToken: result.idToken, mode });
-        loginWithToken(String(res.data.token));
-        onSuccess?.();
-      } catch (err: any) {
-        onError?.(friendlyFirebaseError(err));
-      } finally {
-        if (alive) setBusy(false);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [mode, loginWithToken, onSuccess, onError]);
+  if (!enabled) return null;
 
-  const start = async () => {
+  const start = () => {
     if (busy) return;
-
-    // Preferred path: Firebase popup + backend token verification.
-    if (firebaseConfigured) {
-      setBusy(true);
-      try {
-        const { idToken } = await signInWithGoogleFirebase();
-        const res = await api.post('/auth/firebase', { idToken, mode });
-        loginWithToken(String(res.data.token));
-        onSuccess?.();
-      } catch (err: any) {
-        // Redirect fallback: the browser is leaving for Google, so keep quiet.
-        if (String(err?.code || '') === 'halo/redirecting') return;
-        onError?.(friendlyFirebaseError(err));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
-
-    // Fallback: backend OAuth redirect popup.
-    if (oauthConfigured === false) {
-      onError?.(
-        'Google sign-in is not activated yet. Add the Firebase web key (VITE_FIREBASE_API_KEY) in Vercel env settings and redeploy, or add GOOGLE_CLIENT_ID/SECRET for OAuth.'
-      );
-      return;
-    }
-    if (oauthConfigured === null) {
-      onError?.('Checking Google sign-in availability — try again in a moment.');
-      return;
-    }
-
     const popup = window.open(`/api/auth/google/start?mode=${mode}`, 'halo-google-auth', 'width=540,height=680');
     if (!popup) {
       onError?.('Your browser blocked the sign-in window. Allow pop-ups for this site and try again.');
@@ -151,8 +77,6 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
     }, 800);
   };
 
-  const activated = firebaseConfigured || oauthConfigured === true;
-
   return (
     <div className="space-y-2">
       <button
@@ -164,11 +88,6 @@ export default function GoogleButton({ mode, onError, onSuccess }: Props) {
         <GoogleIcon />
         {busy ? 'Waiting for Google...' : mode === 'register' ? 'Sign up with Google' : 'Continue with Google'}
       </button>
-      {!activated && oauthConfigured !== null && (
-        <p className="text-center text-[11px] leading-relaxed text-gray-400">
-          One click activates with your Firebase web key (VITE_FIREBASE_API_KEY) in Vercel env settings.
-        </p>
-      )}
     </div>
   );
 }
