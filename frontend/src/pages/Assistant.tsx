@@ -150,11 +150,11 @@ export default function Assistant() {
   const [busy, setBusy] = useState<string | null>(null);
   const [showPresets, setShowPresets] = useState(false);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    editor: false,
+    editor: true,
     questions: false,
     provider: false,
     safeguards: false,
-    test: false,
+    test: true,
   });
   const toggleSection = (id: string) =>
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -540,6 +540,43 @@ export default function Assistant() {
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <span className="min-w-0 break-words">{notice}</span>
         </div>
+      )}
+
+      {/* At a glance */}
+      {selected && (
+        <section className="w-full max-w-3xl rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 shadow-sm sm:p-5" aria-label="Assistant at a glance">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Your live assistant</p>
+              <p className="mt-0.5 text-base font-bold text-gray-900">
+                {selected.name} <span className="text-sm font-medium text-gray-500">— {selectedRole?.label || selected.role}</span>
+              </p>
+              <p className="mt-1 text-xs text-gray-600">
+                {platformFreeAvailable
+                  ? 'Free AI is on · auto fallback. Test it below — no setup needed.'
+                  : providerKeyMasked
+                    ? `${selectedPreset?.label || 'Provider'} · key saved. Test it below.`
+                    : 'AI not connected yet. Open “AI provider connection” to add a key or use free AI.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setOpenSections((prev) => ({ ...prev, test: true }))}
+                className={primaryButton}
+              >
+                <Send size={15} className="shrink-0" /> Test assistant
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpenSections((prev) => ({ ...prev, editor: true }))}
+                className={secondaryButton}
+              >
+                Edit agent
+              </button>
+            </div>
+          </div>
+        </section>
       )}
 
       <div className="space-y-5">
@@ -1136,6 +1173,11 @@ export default function Assistant() {
           />
           {openSections.test && (
             <>
+          {testMessages.length === 0 && (
+            <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-500">
+              No test messages yet. Type a question below to see how your live assistant replies. Nothing is sent to WhatsApp and no lead is created.
+            </p>
+          )}
           {testMessages.length > 0 && (
             <div className="max-h-80 space-y-2 overflow-y-auto rounded-lg bg-gray-50 p-3">
               {testMessages.map((msg, i) => (
