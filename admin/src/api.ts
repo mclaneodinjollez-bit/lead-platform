@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const BASE = (import.meta as any).env?.VITE_API_BASE || '/api';
+const envBase = (import.meta as any).env?.VITE_API_BASE;
+const BASE = envBase || ((import.meta as any).env?.DEV ? '/api' : 'https://lead-platform-one.vercel.app/api');
 
 export const api = axios.create({ baseURL: BASE });
 
