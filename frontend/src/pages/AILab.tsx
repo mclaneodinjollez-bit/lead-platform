@@ -261,7 +261,7 @@ export default function AILab() {
       <PageHeader
         icon={<FlaskConical size={22} />}
         title="AI Lab"
-        subtitle="Turn real customer questions into repeatable eval cases. Each run calls your workspace’s configured AI, scores the answer against must-include, must-not-include and regex checks, and logs the output, latency and cost."
+        subtitle="Turn real customer questions into repeatable eval cases. Each run uses the free AI automatically (with fallback to the next model if one is slow or busy) — no setup needed. It scores the answer against must-include, must-not-include and regex checks, and logs the output, latency and cost."
         actions={
           canEdit && (
             <button type="button" onClick={startNew} className={primaryButton}>

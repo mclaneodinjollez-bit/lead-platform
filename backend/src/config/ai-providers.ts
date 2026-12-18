@@ -29,9 +29,9 @@ export const AI_PROVIDER_PRESETS: AiProviderPreset[] = [
   {
     id: 'openrouter',
     label: 'OpenRouter (free models)',
-    tagline: 'One key, many models. The free router auto-picks a current $0 model; or type a specific one such as liquid/lfm-3-1.7b:free or meta/muse-ember-1.1:free.',
+    tagline: 'One key, many free models. Defaults to a working $0 model (Gemma 4 26B) and switches to other free models if it is busy.',
     baseUrl: 'https://openrouter.ai/api/v1',
-    defaultModel: 'openrouter/free',
+    defaultModel: 'google/gemma-4-26b-a4b-it:free',
     keyLabel: 'OpenRouter API key',
     signupUrl: 'https://openrouter.ai/keys',
     free: true,
@@ -106,7 +106,7 @@ export function defaultModelForProvider(providerId: string, baseUrl?: string): s
   if (preset && preset.defaultModel) return preset.defaultModel;
   const url = String(baseUrl || '').toLowerCase();
   if (url.includes('groq.com')) return 'qwen/qwen3.8-27b';
-  if (url.includes('openrouter.ai')) return 'openrouter/free';
+  if (url.includes('openrouter.ai')) return 'google/gemma-4-26b-a4b-it:free';
   if (url.includes('generativelanguage.googleapis.com')) return 'gemini-3.8-flash';
   if (url.includes('huggingface.co')) return 'Qwen/Qwen3-32B';
   if (url.includes(':11434')) return 'qwen3:8b';
@@ -169,8 +169,22 @@ export function platformFreeConfig(env: PlatformAiEnv): PlatformFreeConfig | nul
 // rate-limited or unavailable (e.g. Groq daily free cap).
 export const PROVIDER_ALT_MODELS: Record<string, string[]> = {
   groq: ['openai/gpt-oss-20b'],
+  openrouter: ['google/gemma-4-31b-it:free', 'z-ai/glm-5.3:free', 'liquid/lfm-3-1.7b:free'],
   gemini: ['gemini-3.5-flash-lite'],
 };
+
+// Ordered list of provider/model pairs the platform free AI will try, for
+// display in the studio ("Free AI is on — no setup needed").
+export function platformFreeChain(env: PlatformAiEnv): { provider: string; model: string }[] {
+  const out: { provider: string; model: string }[] = [];
+  for (const free of platformFreeCandidates(env)) {
+    out.push({ provider: free.provider, model: free.model });
+    for (const alt of PROVIDER_ALT_MODELS[free.provider] || []) {
+      if (alt !== free.model) out.push({ provider: free.provider, model: alt });
+    }
+  }
+  return out;
+}
 
 export function anyPlatformFreeKey(env: PlatformAiEnv): boolean {
   return Boolean(env.groqApiKey || env.openRouterApiKey || env.geminiApiKey);

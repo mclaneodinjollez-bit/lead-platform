@@ -1,6 +1,6 @@
 import pool from '../db/connection';
 import { getTenantSettings } from './tenant-settings';
-import { getAiResponseForWorkflow } from './workflow-ai';
+import { getAiResponseForWorkflowDetailed } from './workflow-ai';
 import { estimateTokens } from './knowledge-retrieval';
 import { DEFAULT_MODEL_PRICES, calculateCost } from './model-router';
 
@@ -115,7 +115,6 @@ export async function runEvalCase(tenantId: string, caseRow: any): Promise<any> 
   const settings = (await getTenantSettings(tenantId)) || {};
   let system = '';
   let agentId: string | null = caseRow.agent_id || null;
-  let model: string | null = null;
   if (agentId) {
     const agent = await pool.query('SELECT id, config FROM bot_agents WHERE id = $1 AND tenant_id = $2', [agentId, tenantId]).catch(() => ({ rows: [] as any[] }));
     if (agent.rows.length === 0) {
@@ -124,18 +123,22 @@ export async function runEvalCase(tenantId: string, caseRow: any): Promise<any> 
       system = String(agent.rows[0].config?.systemPrompt || '').slice(0, 2000);
     }
   }
-  if (!model) {
-    const configured = String(settings.ai_model || '').trim();
-    model = configured || 'groq/llama-3.3-70b-versatile';
-  }
   const rubric = normalizeRubric(caseRow.rubric);
   const prompt = [system ? `Business assistant instructions:\n${system}\n` : '', caseRow.input].filter(Boolean).join('\n').slice(0, 6000);
 
   const started = Date.now();
   let output = '';
   let error: string | null = null;
+  let usedProvider: string | null = null;
+  let usedModel: string | null = null;
   try {
-    output = await getAiResponseForWorkflow({ tenantId, settings, prompt, maxTokens: 400 });
+    // Uses the automatic free-AI chain (workspace key, then platform free
+    // providers and alternate models). No setup is needed by the user.
+    const result = await getAiResponseForWorkflowDetailed({ tenantId, settings, prompt, maxTokens: 400 });
+    output = result.text;
+    usedProvider = result.provider;
+    usedModel = result.model;
+    if (!output) error = 'No AI provider replied. Check the free AI connection.';
   } catch (err: any) {
     error = String(err?.message || 'Model call failed').slice(0, 500);
   }
@@ -143,7 +146,8 @@ export async function runEvalCase(tenantId: string, caseRow: any): Promise<any> 
   const scored = error
     ? { score: 0, passed: false, checks: [] as { label: string; ok: boolean }[], notes: `Run failed: ${error}` }
     : scoreEvalOutput(output, rubric, caseRow.expected);
-  const price = await modelPrice(model || undefined);
+  const model = usedModel || String(settings.ai_model || '').trim() || 'auto';
+  const price = await modelPrice(usedModel || undefined);
   const costUsd = calculateCost(estimateTokens(prompt), estimateTokens(output), price);
 
   const inserted = await pool.query(
@@ -153,7 +157,7 @@ export async function runEvalCase(tenantId: string, caseRow: any): Promise<any> 
       tenantId,
       caseRow.id,
       agentId,
-      String(settings.ai_provider || 'platform'),
+      usedProvider || String(settings.ai_provider || 'platform'),
       model,
       String(output || '').slice(0, 8000),
       scored.score,

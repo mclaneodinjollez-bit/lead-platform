@@ -371,8 +371,17 @@ export function isCircuitOpen(c: { provider: string; baseUrl: string; model: str
   return Boolean(s && s.openUntil > now);
 }
 
-export function recordAiSuccess(c: { provider: string; baseUrl: string; model: string }): void {
-  circuits.delete(circuitKeyFor(c));
+// Recent response time per candidate (exponential moving average). Fast
+// candidates are tried first so a slow provider does not add lag.
+const latencies = new Map<string, number>();
+
+export function recordAiSuccess(c: { provider: string; baseUrl: string; model: string }, latencyMs?: number): void {
+  const key = circuitKeyFor(c);
+  circuits.delete(key);
+  if (latencyMs && latencyMs > 0) {
+    const prev = latencies.get(key);
+    latencies.set(key, prev ? Math.round(prev * 0.7 + latencyMs * 0.3) : Math.round(latencyMs));
+  }
 }
 
 export function recordAiFailure(c: { provider: string; baseUrl: string; model: string }, now = Date.now()): void {
@@ -493,20 +502,30 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
     estimateTokens(extras) +
     history.reduce((sum, m) => sum + estimateTokens(m.content), 0);
   const usable = chain.filter((c) => !isCircuitOpen(c));
-  const attempts = usable.length > 0 ? usable : chain;
+  // Try known-fast candidates first; unknown ones keep their configured order.
+  const attempts = (usable.length > 0 ? usable : chain)
+    .map((c, i) => ({ c, i, lat: latencies.get(circuitKeyFor(c)) }))
+    .sort((a, b) => {
+      if (a.lat != null && b.lat != null) return a.lat - b.lat || a.i - b.i;
+      if (a.lat != null) return -1;
+      if (b.lat != null) return 1;
+      return a.i - b.i;
+    })
+    .map((x) => x.c);
 
   // Try each candidate in order with the SAME context/history, so a quota or
   // outage on one model transparently continues the same conversation on the next.
   for (const candidate of attempts) {
-    if (candidate !== attempts[0] && Date.now() - startedAt > 25000) {
+    if (candidate !== attempts[0] && Date.now() - startedAt > 15000) {
       console.error('AI chain time budget exceeded; stopping before', `${candidate.provider}/${candidate.model}`);
       break;
     }
+    const attemptStart = Date.now();
     try {
       if (candidate.provider === 'dify') {
         const answer = await askDify(opts, context, history);
         if (answer && answer.trim()) {
-          recordAiSuccess(candidate);
+          recordAiSuccess(candidate, Date.now() - attemptStart);
           const cleaned = cleanAssistantReply(answer);
           void recordAiUsage(opts.tenantId, promptEstimate, estimateTokens(cleaned));
           void recordUsageEvent({
@@ -530,7 +549,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
       const client = new OpenAI({
         apiKey: candidate.apiKey,
         baseURL: candidate.baseUrl || undefined,
-        timeout: candidate.provider === 'ollama' || candidate.provider === 'lmstudio' ? 20000 : 8000,
+        timeout: candidate.provider === 'ollama' || candidate.provider === 'lmstudio' ? 15000 : 6000,
         maxRetries: 0,
       });
       const result = await client.chat.completions.create({
@@ -544,7 +563,7 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
       });
       const content = result.choices?.[0]?.message?.content;
       if (content && content.trim()) {
-        recordAiSuccess(candidate);
+        recordAiSuccess(candidate, Date.now() - attemptStart);
         const cleaned = cleanAssistantReply(content);
         const usage: any = (result as any).usage || {};
         const tokensIn = Number(usage.prompt_tokens || promptEstimate);
@@ -604,56 +623,79 @@ export async function testAiProvider(
   const inputBaseUrl = String(input.baseUrl || '').trim();
   const inputModel = String(input.model || '').trim();
 
-  let candidate: EffectiveAiConfig | null;
+  const candidates: EffectiveAiConfig[] = [];
   if (inputKey) {
     const provider = inputProvider || String(settings?.ai_provider || 'openai');
-    candidate = {
+    const primary: EffectiveAiConfig = {
       provider,
       apiKey: inputKey,
       baseUrl: inputBaseUrl || presetById(provider)?.baseUrl || String(settings?.ai_api_url || ''),
       model: inputModel || defaultModelForProvider(provider, inputBaseUrl),
       source: 'tenant',
     };
+    candidates.push(primary);
+    for (const alt of PROVIDER_ALT_MODELS[provider] || []) {
+      if (alt !== primary.model) candidates.push({ ...primary, model: alt });
+    }
   } else {
     const saved = effectiveAiConfig(settings);
     if (saved && inputProvider && inputProvider !== saved.provider && inputProvider !== 'ollama' && inputProvider !== 'lmstudio') {
       throw new Error('Enter the API key to test this provider, or save the provider first and test again.');
     }
-    candidate = saved
-      ? {
-          ...saved,
-          baseUrl: inputBaseUrl || saved.baseUrl,
-          model: inputModel || saved.model,
-        }
-      : null;
+    // No key typed: test the automatic chain (workspace key, then platform
+    // free providers and their alternate models) and report the first one that works.
+    const chain = aiProviderChain(settings);
+    for (const c of chain) {
+      if (c.provider === 'dify') continue;
+      const isSaved = saved && c.provider === saved.provider && c.model === saved.model;
+      candidates.push(isSaved ? { ...c, baseUrl: inputBaseUrl || c.baseUrl, model: inputModel || c.model } : c);
+    }
   }
 
-  if (!candidate) {
+  if (candidates.length === 0) {
     throw new Error('No AI provider is configured. Add your own key above, or set a free server key (GROQ_API_KEY / OPENROUTER_API_KEY / GEMINI_API_KEY) in the environment.');
   }
-  if (candidate.provider === 'dify') {
+  if (candidates.every((c) => c.provider === 'dify')) {
     throw new Error('Dify connections are tested with the Test chat below (it needs your saved Dify app settings).');
   }
 
   const OpenAI = (await import('openai')).default;
-  const client = new OpenAI({
-    apiKey: candidate.apiKey,
-    baseURL: candidate.baseUrl || undefined,
-    timeout: 15000,
-    maxRetries: 0,
-  });
-  const result = await client.chat.completions.create({
-    model: candidate.model,
-    messages: [
-      { role: 'system', content: 'You are a connection test.' },
-      { role: 'user', content: 'Reply with exactly: OK' },
-    ],
-    temperature: 0,
-    max_tokens: 20,
-  });
-  const content = String(result.choices?.[0]?.message?.content || '').trim();
-  if (!content) throw new Error(`${candidate.provider} returned an empty reply. Check the model name.`);
-  return { provider: candidate.provider, model: candidate.model, reply: content.slice(0, 120) };
+  const ordered = candidates.filter((c) => !isCircuitOpen(c));
+  const attempts = ordered.length > 0 ? ordered : candidates;
+  let lastError: any = null;
+  for (const candidate of attempts) {
+    try {
+      const client = new OpenAI({
+        apiKey: candidate.apiKey,
+        baseURL: candidate.baseUrl || undefined,
+        timeout: 8000,
+        maxRetries: 0,
+      });
+      const result = await client.chat.completions.create({
+        model: candidate.model,
+        messages: [
+          { role: 'system', content: 'You are a connection test.' },
+          { role: 'user', content: 'Reply with exactly: OK' },
+        ],
+        temperature: 0,
+        max_tokens: 20,
+      });
+      const content = String(result.choices?.[0]?.message?.content || '').trim();
+      if (!content) {
+        lastError = new Error(`${candidate.provider} returned an empty reply. Check the model name.`);
+        recordAiFailure(candidate);
+        continue;
+      }
+      recordAiSuccess(candidate);
+      return { provider: candidate.provider, model: candidate.model, reply: content.slice(0, 120) };
+    } catch (err: any) {
+      lastError = err;
+      recordAiFailure(candidate);
+    }
+  }
+  const detail =
+    lastError?.response?.data?.error?.message || lastError?.response?.data?.error || lastError?.message || 'The provider test failed.';
+  throw new Error(typeof detail === 'string' ? detail.slice(0, 400) : 'The provider test failed.');
 }
 
 // Tolerant JSON-object parser for model output (handles code fences and prose).
@@ -687,80 +729,93 @@ export async function extractLeadFields(opts: {
   tenantId?: string;
 }): Promise<Record<string, string>> {
   const { settings, userMessage, fields } = opts;
-  const effective = effectiveAiConfig(settings);
-  if (!effective || effective.provider === 'dify') return {}; // Dify chat apps do not reliably return pure JSON here.
+  // Dify chat apps do not reliably return pure JSON here, so skip them.
+  const chain = aiProviderChain(settings).filter((c) => c.provider !== 'dify');
+  if (chain.length === 0) return {};
   if (!userMessage?.trim() || fields.length === 0) return {};
 
-  try {
-    const fieldList = fields
-      .map((f) => `- ${f.key}: ${FIELD_DESCRIPTIONS[f.key] || f.label}`)
-      .join('\n');
-    const OpenAI = (await import('openai')).default;
-    const client = new OpenAI({
-      apiKey: effective.apiKey,
-      baseURL: effective.baseUrl || undefined,
-      timeout: effective.provider === 'ollama' || effective.provider === 'lmstudio' ? 20000 : 8000,
-      maxRetries: 0,
-    });
-    const result = await client.chat.completions.create({
-      model: effective.model,
-      temperature: 0,
-      max_tokens: 150,
-      messages: [
-        {
-          role: 'system',
-          content:
-            'You extract structured details from a chat message. Reply with ONLY a JSON object. ' +
-            'Use exactly the keys listed, with a string value when the message clearly provides that detail, otherwise null. ' +
-            'Never guess or invent values.',
-        },
-        {
-          role: 'user',
-          content: `Fields:\n${fieldList}\n\nMessage: ${userMessage.slice(0, 1000)}\n\nReturn JSON like {"full_name": "Jane Doe", "email": null}.`,
-        },
-      ],
-    });
-    let parsed = parseExtractionJson(result.choices?.[0]?.message?.content);
-    if (!parsed) {
-      // One retry: small/free models occasionally wrap JSON in prose or markdown.
-      const retry = await client.chat.completions.create({
+  const fieldList = fields
+    .map((f) => `- ${f.key}: ${FIELD_DESCRIPTIONS[f.key] || f.label}`)
+    .join('\n');
+  const OpenAI = (await import('openai')).default;
+
+  // Try the same automatic fallback chain as chat so a busy free model does
+  // not drop the lead's details.
+  for (const effective of chain.slice(0, 3)) {
+    if (isCircuitOpen(effective)) continue;
+    const attemptStart = Date.now();
+    try {
+      const client = new OpenAI({
+        apiKey: effective.apiKey,
+        baseURL: effective.baseUrl || undefined,
+        timeout: effective.provider === 'ollama' || effective.provider === 'lmstudio' ? 15000 : 6000,
+        maxRetries: 0,
+      });
+      const result = await client.chat.completions.create({
         model: effective.model,
         temperature: 0,
         max_tokens: 150,
         messages: [
           {
             role: 'system',
-            content: 'Reply with ONLY a valid JSON object. No markdown, no explanation, no code fences.',
+            content:
+              'You extract structured details from a chat message. Reply with ONLY a JSON object. ' +
+              'Use exactly the keys listed, with a string value when the message clearly provides that detail, otherwise null. ' +
+              'Never guess or invent values.',
           },
           {
             role: 'user',
-            content: `Extract these fields as JSON keys: ${fields.map((f) => f.key).join(', ')}.\nMessage: ${userMessage.slice(0, 1000)}`,
+            content: `Fields:\n${fieldList}\n\nMessage: ${userMessage.slice(0, 1000)}\n\nReturn JSON like {"full_name": "Jane Doe", "email": null}.`,
           },
         ],
       });
-      parsed = parseExtractionJson(retry.choices?.[0]?.message?.content);
-      if (parsed && opts.tenantId) {
-        const u: any = (retry as any).usage || {};
+      let parsed = parseExtractionJson(result.choices?.[0]?.message?.content);
+      if (!parsed) {
+        // One retry: small/free models occasionally wrap JSON in prose or markdown.
+        const retry = await client.chat.completions.create({
+          model: effective.model,
+          temperature: 0,
+          max_tokens: 150,
+          messages: [
+            {
+              role: 'system',
+              content: 'Reply with ONLY a valid JSON object. No markdown, no explanation, no code fences.',
+            },
+            {
+              role: 'user',
+              content: `Extract these fields as JSON keys: ${fields.map((f) => f.key).join(', ')}.\nMessage: ${userMessage.slice(0, 1000)}`,
+            },
+          ],
+        });
+        parsed = parseExtractionJson(retry.choices?.[0]?.message?.content);
+        if (parsed && opts.tenantId) {
+          const u: any = (retry as any).usage || {};
+          void recordAiUsage(opts.tenantId, Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0));
+        }
+      } else if (opts.tenantId) {
+        const u: any = (result as any).usage || {};
         void recordAiUsage(opts.tenantId, Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0));
       }
-    } else if (opts.tenantId) {
-      const u: any = (result as any).usage || {};
-      void recordAiUsage(opts.tenantId, Number(u.prompt_tokens || 0), Number(u.completion_tokens || 0));
-    }
-    if (!parsed) return {};
+      if (!parsed) {
+        recordAiFailure(effective);
+        continue;
+      }
+      recordAiSuccess(effective, Date.now() - attemptStart);
 
-    const allowed = new Set(fields.map((f) => f.key));
-    const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (!allowed.has(key) || typeof value !== 'string') continue;
-      const cleaned = value.replace(/\s+/g, ' ').trim().slice(0, 200);
-      if (cleaned && cleaned.toLowerCase() !== 'null') out[key] = cleaned;
+      const allowed = new Set(fields.map((f) => f.key));
+      const out: Record<string, string> = {};
+      for (const [key, value] of Object.entries(parsed)) {
+        if (!allowed.has(key) || typeof value !== 'string') continue;
+        const cleaned = value.replace(/\s+/g, ' ').trim().slice(0, 200);
+        if (cleaned && cleaned.toLowerCase() !== 'null') out[key] = cleaned;
+      }
+      return out;
+    } catch (err: any) {
+      recordAiFailure(effective);
+      console.error('Lead field extraction failed:', err?.message || err);
     }
-    return out;
-  } catch (err: any) {
-    console.error('Lead field extraction failed:', err?.message || err);
-    return {};
   }
+  return {};
 }
 
 export default getAIResponse;

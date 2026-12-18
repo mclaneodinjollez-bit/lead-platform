@@ -17,7 +17,7 @@ import {
 } from '../services/tenant-settings';
 import { normalizeFollowUpRules } from '../services/followup';
 import { getAIResponse, testAiProvider, getAiUsageToday } from '../services/ai';
-import { AI_PROVIDER_PRESETS, anyPlatformFreeKey } from '../config/ai-providers';
+import { AI_PROVIDER_PRESETS, anyPlatformFreeKey, platformFreeChain } from '../config/ai-providers';
 import { normalizeBotRules, normalizeCollectFields, normalizeHandoffKeywords } from '../utils/bot-config';
 import { parseBody } from '../utils/validation';
 import { getMetaOAuthConfig, getEvolutionTarget } from '../services/platform-config';
@@ -277,15 +277,20 @@ router.get('/integrations', async (req: AuthRequest, res) => {
 
 // AI provider presets (free tiers + local runtimes) for the Assistant studio.
 router.get('/ai-providers', async (_req: AuthRequest, res) => {
+  const platformEnv = {
+    groqApiKey: config.groqApiKey,
+    openRouterApiKey: config.openRouterApiKey,
+    geminiApiKey: config.geminiApiKey,
+    preferred: config.aiFreeProvider,
+    modelOverride: config.aiFreeModel,
+  };
+  const chain = platformFreeChain(platformEnv);
   res.json({
     presets: AI_PROVIDER_PRESETS,
     platformFree: {
-      available: anyPlatformFreeKey({
-        groqApiKey: config.groqApiKey,
-        openRouterApiKey: config.openRouterApiKey,
-        geminiApiKey: config.geminiApiKey,
-      }),
+      available: anyPlatformFreeKey(platformEnv),
       preferred: config.aiFreeProvider || null,
+      chain,
     },
   });
 });

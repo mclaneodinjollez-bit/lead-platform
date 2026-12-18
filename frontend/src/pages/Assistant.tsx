@@ -49,7 +49,7 @@ const secondaryButton = 'inline-flex h-10 shrink-0 items-center justify-center g
 
 const FALLBACK_PROVIDER_PRESETS = [
   { id: 'groq', label: 'Groq (free tier)', tagline: 'Very fast free inference, no card required (rate-limited). Currently free: Qwen 3.8 27B and GPT-OSS models.', baseUrl: 'https://api.groq.com/openai/v1', defaultModel: 'qwen/qwen3.8-27b', keyLabel: 'Groq API key', signupUrl: 'https://console.groq.com/keys' },
-  { id: 'openrouter', label: 'OpenRouter (free models)', tagline: 'One key, many models. The free router auto-picks a current $0 model; or type a specific one such as liquid/lfm-3-1.7b:free.', baseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'openrouter/free', keyLabel: 'OpenRouter API key', signupUrl: 'https://openrouter.ai/keys' },
+  { id: 'openrouter', label: 'OpenRouter (free models)', tagline: 'One key, many free models. Defaults to a working $0 model and switches to other free models if it is busy.', baseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'google/gemma-4-26b-a4b-it:free', keyLabel: 'OpenRouter API key', signupUrl: 'https://openrouter.ai/keys' },
   { id: 'gemini', label: 'Google Gemini (free tier)', tagline: 'Gemini Flash free tier from AI Studio. Note: free-tier prompts may be used by Google to improve its products.', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', defaultModel: 'gemini-3.8-flash', keyLabel: 'Gemini API key', signupUrl: 'https://aistudio.google.com/apikey' },
   { id: 'ollama', label: 'Ollama (local, free)', tagline: 'Run models on your own machine or VPS: qwen3:8b, qwen2.5:7b, lfm2.5:8b, lfm3:1.7b. On Vercel, use a public tunnel URL instead of localhost.', baseUrl: 'http://localhost:11434/v1', defaultModel: 'qwen3:8b', keyLabel: 'API key (usually blank)', signupUrl: 'https://ollama.com/download' },
   { id: 'lmstudio', label: 'LM Studio (local, free)', tagline: 'Point at the LM Studio local server on your machine/VPS and type the model you loaded.', baseUrl: 'http://localhost:1234/v1', defaultModel: '', keyLabel: 'API key (usually blank)', signupUrl: 'https://lmstudio.ai' },
@@ -160,6 +160,7 @@ export default function Assistant() {
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
   const [providerTesting, setProviderTesting] = useState(false);
   const [providerTestResult, setProviderTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showManualProvider, setShowManualProvider] = useState(false);
   const [aiUsage, setAiUsage] = useState<any>(null);
 
   const [provider, setProvider] = useState({ ai_provider: 'openai', ai_api_url: '', ai_api_key: '', ai_model: '' });
@@ -350,7 +351,7 @@ export default function Assistant() {
       });
       setProviderTestResult({
         ok: true,
-        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}”.${provider.ai_api_key ? ' Tap Save provider to keep this key.' : ''}`,
+        text: `Connected — ${res.data.provider}/${res.data.model} replied “${res.data.reply}”.${provider.ai_api_key ? ' Tap Save provider to keep this key.' : ' Automatic fallback is on.'}`,
       });
     } catch (err: any) {
       setProviderTestResult({
@@ -900,12 +901,12 @@ export default function Assistant() {
         <form onSubmit={saveProvider} className={cardClass}>
           <SectionHeader
             title="AI provider connection"
-            subtitle="Connect an AI brain — free hosted tiers or local models. Tap to open and configure; if a model runs out, Halo automatically switches to the next one with the same conversation."
+            subtitle="No setup needed — Halo uses a working free AI and switches to the next one automatically if a model is slow or busy. Add your own key only if you want to."
             summary={{
               text: providerKeyMasked
                 ? `${selectedPreset?.label || 'Provider'} · Key saved`
                 : platformFreeAvailable
-                  ? 'Free AI active'
+                  ? 'Free AI on · auto fallback'
                   : provider.ai_provider === 'ollama' || provider.ai_provider === 'lmstudio'
                     ? 'Local · no key needed'
                     : 'Not connected',
@@ -917,15 +918,15 @@ export default function Assistant() {
           {openSections.provider && (
             <>
           <p className="-mt-2 text-sm text-gray-500">
-            Connects every agent to its AI brain. Free hosted tiers (Groq, OpenRouter, Gemini) and local runtimes
-            (Ollama, LM Studio) work with no paid key — or bring your own OpenAI/Dify key.
+            Every agent gets an AI brain automatically. Free hosted models (Groq, OpenRouter, Gemini) and local
+            runtimes (Ollama, LM Studio) work with no paid key — you do not need to configure anything.
           </p>
           {platformFreeAvailable && (
             <p className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
               <ShieldCheck size={15} className="mt-0.5 shrink-0" />
               <span>
-                A free platform AI provider is active on this server. Workspaces without their own key can chat right
-                away; add your own key below any time to use your own quota.
+                Free AI is on. Halo picks a working free model and switches to another one automatically when a model
+                is slow, busy or out of quota. You can chat right away. Adding your own key below is optional.
               </span>
             </p>
           )}
@@ -936,6 +937,46 @@ export default function Assistant() {
               {aiUsage.limit > 0 ? ` · limit ${aiUsage.limit.toLocaleString()}/day for free tier` : ' · no daily limit set'}.
               Your own key (below) is never capped.
             </p>
+          )}
+          {platformFreeAvailable && !showManualProvider && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={testProviderConnection}
+                disabled={providerTesting}
+                className={secondaryButton}
+              >
+                <ShieldCheck size={15} className="shrink-0 text-emerald-600" />
+                {providerTesting ? 'Testing...' : 'Test free AI'}
+              </button>
+              {canEdit && (
+                <button type="button" onClick={() => setShowManualProvider(true)} className={secondaryButton}>
+                  Use my own AI key (optional)
+                </button>
+              )}
+            </div>
+          )}
+          {platformFreeAvailable && !showManualProvider && providerTestResult && (
+            <p
+              role={providerTestResult.ok ? 'status' : 'alert'}
+              className={`flex items-start gap-1.5 rounded-xl p-3 text-sm ${
+                providerTestResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-emerald-50 text-emerald-700'
+              }`}
+            >
+              {providerTestResult.ok ? (
+                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+              ) : (
+                <XCircle size={15} className="mt-0.5 shrink-0" />
+              )}
+              <span className="min-w-0 break-words">{providerTestResult.text}</span>
+            </p>
+          )}
+          {(!platformFreeAvailable || showManualProvider) && (
+          <>
+          {platformFreeAvailable && showManualProvider && (
+            <button type="button" onClick={() => setShowManualProvider(false)} className={secondaryButton}>
+              Hide manual setup
+            </button>
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -1024,6 +1065,8 @@ export default function Assistant() {
               )}
               <span className="min-w-0 break-words">{providerTestResult.text}</span>
             </p>
+          )}
+          </>
           )}
             </>
           )}

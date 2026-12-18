@@ -532,7 +532,7 @@ test('free and local AI provider resolution follows tenant then platform fallbac
   // Preferred free provider wins when configured.
   const preferred = platformFreeConfig({ groqApiKey: 'g1', openRouterApiKey: 'o1', preferred: 'openrouter' });
   assert.equal(preferred?.provider, 'openrouter');
-  assert.equal(preferred?.model, 'openrouter/free');
+  assert.equal(preferred?.model, 'google/gemma-4-26b-a4b-it:free');
   const override = platformFreeConfig({ groqApiKey: 'g1', modelOverride: 'openai/gpt-oss-20b' });
   assert.equal(override?.model, 'openai/gpt-oss-20b');
 
@@ -549,7 +549,7 @@ test('free and local AI provider resolution follows tenant then platform fallbac
 
   // Endpoint-based defaults for custom providers.
   assert.equal(defaultModelForProvider('custom', 'https://api.groq.com/openai/v1'), 'qwen/qwen3.8-27b');
-  assert.equal(defaultModelForProvider('custom', 'https://openrouter.ai/api/v1'), 'openrouter/free');
+  assert.equal(defaultModelForProvider('custom', 'https://openrouter.ai/api/v1'), 'google/gemma-4-26b-a4b-it:free');
   assert.equal(defaultModelForProvider('custom', 'https://generativelanguage.googleapis.com/v1beta/openai'), 'gemini-3.8-flash');
   assert.equal(defaultModelForProvider('unknown-provider', ''), 'gpt-4o-mini');
   assert.equal(presetById('ollama')?.local, true);
@@ -564,7 +564,14 @@ test('AI fallback chain switches providers and models in order without losing ca
   );
   assert.deepEqual(
     tenantChain.map((c) => `${c.provider}/${c.model}`),
-    ['groq/qwen/qwen3.8-27b', 'groq/openai/gpt-oss-20b', 'openrouter/openrouter/free']
+    [
+      'groq/qwen/qwen3.8-27b',
+      'groq/openai/gpt-oss-20b',
+      'openrouter/google/gemma-4-26b-a4b-it:free',
+      'openrouter/google/gemma-4-31b-it:free',
+      'openrouter/z-ai/glm-5.3:free',
+      'openrouter/liquid/lfm-3-1.7b:free',
+    ]
   );
   assert.equal(tenantChain[0].apiKey, 'own-groq-key');
   assert.equal(tenantChain[2].apiKey, 'or-key');
