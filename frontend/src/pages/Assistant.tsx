@@ -901,7 +901,7 @@ export default function Assistant() {
         <form onSubmit={saveProvider} className={cardClass}>
           <SectionHeader
             title="AI provider connection"
-            subtitle="No setup needed — Halo uses a working free AI and switches to the next one automatically if a model is slow or busy. Add your own key only if you want to."
+            subtitle="No setup needed — Halo picks the fastest working free AI and switches to the next one automatically if a model is slow or busy. Add your own key only if you want to."
             summary={{
               text: providerKeyMasked
                 ? `${selectedPreset?.label || 'Provider'} · Key saved`
@@ -925,8 +925,8 @@ export default function Assistant() {
             <p className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
               <ShieldCheck size={15} className="mt-0.5 shrink-0" />
               <span>
-                Free AI is on. Halo picks a working free model and switches to another one automatically when a model
-                is slow, busy or out of quota. You can chat right away. Adding your own key below is optional.
+                Free AI is on. Halo picks the fastest working free model and switches to another one automatically when
+                a model is slow, busy or out of quota. You can chat right away. Adding your own key below is optional.
               </span>
             </p>
           )}

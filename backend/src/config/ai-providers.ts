@@ -141,9 +141,12 @@ export function platformFreeCandidates(env: PlatformAiEnv): PlatformFreeConfig[]
     gemini: env.geminiApiKey ? { apiKey: env.geminiApiKey, presetId: 'gemini' } : null,
   };
   const preferred = String(env.preferred || '').trim().toLowerCase();
+  // Default speed order: Groq is the fastest, OpenRouter free models are the
+  // slowest. Measured latencies can still reorder these at call time.
+  const defaultOrder = ['groq', 'gemini', 'openrouter'];
   const order = preferred && byId[preferred]
-    ? [preferred, ...Object.keys(byId).filter((k) => k !== preferred)]
-    : Object.keys(byId);
+    ? [preferred, ...defaultOrder.filter((k) => k !== preferred)]
+    : defaultOrder;
 
   const out: PlatformFreeConfig[] = [];
   for (const key of order) {
@@ -164,6 +167,18 @@ export function platformFreeCandidates(env: PlatformAiEnv): PlatformFreeConfig[]
 export function platformFreeConfig(env: PlatformAiEnv): PlatformFreeConfig | null {
   return platformFreeCandidates(env)[0] || null;
 }
+
+// Rough response time (ms) per free provider, used only when no live
+// measurement exists yet. Groq is fast; OpenRouter's free models are slow.
+export const DEFAULT_PROVIDER_LATENCY_MS: Record<string, number> = {
+  groq: 400,
+  gemini: 900,
+  openrouter: 3000,
+};
+
+// Providers whose free tiers can be reordered by speed. A workspace's paid
+// providers (OpenAI, Dify, custom) keep their place at the front.
+export const FREE_HOSTED_PROVIDERS = new Set(['groq', 'openrouter', 'gemini']);
 
 // Alternate models on the same provider/key, tried when the primary model is
 // rate-limited or unavailable (e.g. Groq daily free cap).

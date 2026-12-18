@@ -31,7 +31,7 @@ import {
   buildAssistantInstructions,
   DEFAULT_COLLECT_FIELDS,
 } from '../src/utils/bot-config';
-import { parseExtractionJson, effectiveAiConfig, aiProviderChain, cleanAssistantReply, isCircuitOpen, recordAiFailure, recordAiSuccess } from '../src/services/ai';
+import { parseExtractionJson, effectiveAiConfig, aiProviderChain, cleanAssistantReply, isCircuitOpen, recordAiFailure, recordAiSuccess, orderChainBySpeed } from '../src/services/ai';
 import { platformFreeConfig, defaultModelForProvider, presetById } from '../src/config/ai-providers';
 import { extractDocumentText, understandMedia } from '../src/services/media-understanding';
 import { validateFirebaseClaims } from '../src/services/firebase-auth';
@@ -606,6 +606,55 @@ test('AI fallback chain switches providers and models in order without losing ca
   assert.equal(withOllamaTail[withOllamaTail.length - 1].model, 'qwen3:8b');
   const ollamaOnly = aiProviderChain({}, { ollamaUrl: 'http://vps.local:11434/v1', ollamaModel: 'lfm2.5:8b' });
   assert.deepEqual(ollamaOnly.map((c) => `${c.provider}/${c.model}`), ['ollama/lfm2.5:8b']);
+});
+
+test('free AI candidates are ordered fastest first using measured latency', () => {
+  // Workspace with a slow free OpenRouter key, plus fast platform Groq.
+  const chain = aiProviderChain(
+    { ai_provider: 'openrouter', ai_api_key: 'or-key' },
+    { groqApiKey: 'g', geminiApiKey: 'gem' }
+  );
+  assert.equal(chain[0].provider, 'openrouter');
+
+  // With no measurements yet, the default speed order puts Groq first.
+  const byDefault = orderChainBySpeed(chain);
+  assert.equal(byDefault[0].provider, 'groq');
+  assert.equal(byDefault[0].model, 'qwen/qwen3.8-27b');
+
+  // Measured slow OpenRouter vs fast Groq still puts Groq first.
+  const measured = new Map<string, number>([
+    ['openrouter|google/gemma-4-26b-a4b-it:free', 4500],
+    ['groq|qwen/qwen3.8-27b', 300],
+    ['groq|openai/gpt-oss-20b', 350],
+    ['gemini|gemini-3.8-flash', 900],
+    ['gemini|gemini-3.5-flash-lite', 800],
+  ]);
+  const ordered = orderChainBySpeed(chain, measured);
+  assert.equal(ordered[0].provider, 'groq');
+  assert.equal(ordered[1].provider, 'groq');
+  assert.equal(ordered[2].provider, 'gemini');
+  assert.ok(ordered.findIndex((c) => c.provider === 'openrouter') > 2);
+
+  // If Groq is measured slow and OpenRouter fast, measured speed wins.
+  const flipped = orderChainBySpeed(
+    chain,
+    new Map([
+      ['groq|qwen/qwen3.8-27b', 5000],
+      ['groq|openai/gpt-oss-20b', 5200],
+      ['openrouter|google/gemma-4-26b-a4b-it:free', 250],
+    ])
+  );
+  assert.equal(flipped[0].provider, 'openrouter');
+  assert.equal(flipped[0].model, 'google/gemma-4-26b-a4b-it:free');
+
+  // Paid workspace provider stays first; self-hosted fallback stays last.
+  const withPaid = aiProviderChain(
+    { ai_provider: 'openai', ai_api_key: 'sk-own' },
+    { groqApiKey: 'g', ollamaUrl: 'https://ollama.example.com/v1' }
+  );
+  const orderedPaid = orderChainBySpeed(withPaid);
+  assert.equal(orderedPaid[0].provider, 'openai');
+  assert.equal(orderedPaid[orderedPaid.length - 1].provider, 'ollama');
 });
 
 test('extraction only runs for multi-detail messages, keeping simple replies instant', () => {

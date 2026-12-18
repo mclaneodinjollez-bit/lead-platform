@@ -1,4 +1,4 @@
-import { aiProviderChain, isCircuitOpen, recordAiFailure, recordAiSuccess } from './ai';
+import { aiProviderChain, isCircuitOpen, orderChainBySpeedAsync, recordAiFailure, recordAiSuccess } from './ai';
 import { applyRoutingPolicy, checkBudget, recordUsageEvent } from './model-router';
 import { estimateTokens } from './knowledge-retrieval';
 
@@ -27,8 +27,8 @@ export async function getAiResponseForWorkflowDetailed(input: {
   const budget = await checkBudget(tenantId).catch(() => ({ allowed: true }));
   if (!budget.allowed) return { text: '', provider: null, model: null };
 
-  const chain = applyRoutingPolicy(aiProviderChain(settings), settings?.ai_routing_policy).filter(
-    (c) => c.provider !== 'dify'
+  const chain = await orderChainBySpeedAsync(
+    applyRoutingPolicy(aiProviderChain(settings), settings?.ai_routing_policy).filter((c) => c.provider !== 'dify')
   );
   const usable = chain.filter((c) => !isCircuitOpen(c));
   const attempts = (usable.length > 0 ? usable : chain).slice(0, 4);

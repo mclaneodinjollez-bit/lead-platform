@@ -3,7 +3,9 @@ import pool from '../db/connection';
 import config from '../config';
 import { buildAssistantInstructions, type CollectFieldDef } from '../utils/bot-config';
 import {
+  DEFAULT_PROVIDER_LATENCY_MS,
   defaultModelForProvider,
+  FREE_HOSTED_PROVIDERS,
   platformFreeCandidates,
   presetById,
   PROVIDER_ALT_MODELS,
@@ -316,6 +318,75 @@ export function aiProviderChain(
   return chain;
 }
 
+// --- Speed-aware ordering for free hosted providers ---------------------
+// Measured response times (ms) keyed by "provider|model", read from the AI
+// usage ledger so the order survives serverless cold starts. Cached briefly.
+let measuredLatencyCache: { at: number; map: Map<string, number> } | null = null;
+const LATENCY_CACHE_TTL_MS = 60_000;
+
+export async function getMeasuredLatency(): Promise<Map<string, number>> {
+  if (measuredLatencyCache && Date.now() - measuredLatencyCache.at < LATENCY_CACHE_TTL_MS) {
+    return measuredLatencyCache.map;
+  }
+  const map = new Map<string, number>();
+  try {
+    const res = await pool.query(
+      `SELECT provider, model,
+              PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY latency_ms)::float AS median_ms
+       FROM ai_usage_events
+       WHERE status = 'success' AND latency_ms > 0
+         AND provider IN ('groq', 'openrouter', 'gemini')
+         AND created_at >= NOW() - INTERVAL '7 days'
+       GROUP BY provider, model`
+    );
+    for (const row of res.rows as any[]) {
+      if (row.provider && row.model && Number.isFinite(Number(row.median_ms))) {
+        map.set(`${row.provider}|${row.model}`, Math.round(Number(row.median_ms)));
+      }
+    }
+  } catch {
+    // No ledger yet (fresh DB) or query failed: fall back to provider defaults.
+  }
+  measuredLatencyCache = { at: Date.now(), map };
+  return map;
+}
+
+// Speed-ordered chain using measured latencies from the usage ledger.
+export async function orderChainBySpeedAsync(chain: EffectiveAiConfig[]): Promise<EffectiveAiConfig[]> {
+  const measured = await getMeasuredLatency().catch(() => new Map<string, number>());
+  return orderChainBySpeed(chain, measured);
+}
+
+function latencyScoreFor(c: { provider: string; model: string }, measured?: Map<string, number>): number {
+  const exact = measured?.get(`${c.provider}|${c.model}`);
+  if (exact && exact > 0) return exact;
+  return DEFAULT_PROVIDER_LATENCY_MS[c.provider] ?? 1500;
+}
+
+// Reorder the free hosted candidates (a workspace's free key and the platform
+// free keys) by measured speed, fastest first. Paid providers, local runtimes
+// and the self-hosted fallback keep their positions. Stable on ties.
+export function orderChainBySpeed(chain: EffectiveAiConfig[], measured?: Map<string, number>): EffectiveAiConfig[] {
+  const freeSlots: number[] = [];
+  const freeItems: EffectiveAiConfig[] = [];
+  chain.forEach((c, i) => {
+    if (FREE_HOSTED_PROVIDERS.has(c.provider) && c.source !== 'platformLocal') {
+      freeSlots.push(i);
+      freeItems.push(c);
+    }
+  });
+  if (freeItems.length < 2) return chain;
+  const sorted = freeItems
+    .map((c, i) => ({ c, i, score: latencyScoreFor(c, measured) }))
+    .sort((a, b) => a.score - b.score || a.i - b.i)
+    .map((x) => x.c);
+  const out = [...chain];
+  freeSlots.forEach((slot, i) => {
+    out[slot] = sorted[i];
+  });
+  return out;
+}
+
 // Primary candidate only (kept for callers that need a yes/no AI check).
 export function effectiveAiConfig(settings: any, platformEnv: PlatformAiEnv = platformEnvFromConfig()): EffectiveAiConfig | null {
   return aiProviderChain(settings, platformEnv)[0] || null;
@@ -453,8 +524,10 @@ export async function getAIResponse(opts: AIResponseOptions): Promise<string> {
     return fallback;
   }
 
-  // Apply the tenant routing policy to the provider chain (filter/re-order only).
+  // Apply the tenant routing policy to the provider chain (filter/re-order only),
+  // then put the fastest measured free provider first.
   let chain = applyRoutingPolicy(aiProviderChain(settings), settings?.ai_routing_policy);
+  chain = await orderChainBySpeedAsync(chain);
 
   // Platform-funded calls are capped per workspace per day so one tenant
   // cannot burn the shared free quota for everyone. Tenant-owned providers
@@ -623,7 +696,7 @@ export async function testAiProvider(
   const inputBaseUrl = String(input.baseUrl || '').trim();
   const inputModel = String(input.model || '').trim();
 
-  const candidates: EffectiveAiConfig[] = [];
+  let candidates: EffectiveAiConfig[] = [];
   if (inputKey) {
     const provider = inputProvider || String(settings?.ai_provider || 'openai');
     const primary: EffectiveAiConfig = {
@@ -655,6 +728,7 @@ export async function testAiProvider(
   if (candidates.length === 0) {
     throw new Error('No AI provider is configured. Add your own key above, or set a free server key (GROQ_API_KEY / OPENROUTER_API_KEY / GEMINI_API_KEY) in the environment.');
   }
+  candidates = await orderChainBySpeedAsync(candidates);
   if (candidates.every((c) => c.provider === 'dify')) {
     throw new Error('Dify connections are tested with the Test chat below (it needs your saved Dify app settings).');
   }
@@ -730,7 +804,7 @@ export async function extractLeadFields(opts: {
 }): Promise<Record<string, string>> {
   const { settings, userMessage, fields } = opts;
   // Dify chat apps do not reliably return pure JSON here, so skip them.
-  const chain = aiProviderChain(settings).filter((c) => c.provider !== 'dify');
+  const chain = await orderChainBySpeedAsync(aiProviderChain(settings).filter((c) => c.provider !== 'dify'));
   if (chain.length === 0) return {};
   if (!userMessage?.trim() || fields.length === 0) return {};
 
